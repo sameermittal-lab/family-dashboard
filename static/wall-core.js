@@ -104,23 +104,80 @@
         return min ? ` · updated ${min} min ago` : " · offline";
     };
 
+    // ---------- themes ----------
+    // static/themes.json is generated from dashboard/themes.py. The last copy is kept so the
+    // wall keeps its theme when it starts while the backend is down; wall.css carries Museum
+    // Black as the built-in fallback.
+    FD.themes = null;
+    FD.photoBright = null;
+    const kebab = (k) => k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+    FD.loadThemes = async () => {
+        try {
+            const r = await fetch(`/static/themes.json?v=${document.body.dataset.assetVersion || ""}`);
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            FD.themes = await r.json();
+            FD.saveLast("themes", FD.themes);
+        } catch (e) {
+            FD.themes = FD.loadLast("themes");
+        }
+        return FD.themes;
+    };
+    FD.resolveTheme = (id) => {
+        const doc = FD.themes;
+        if (!doc) return null;
+        const byId = Object.fromEntries(doc.themes.map((t) => [t.id, t]));
+        if (byId[id]) return byId[id];
+        return byId[FD.photoBright ? doc.auto.light : doc.auto.dark];
+    };
+    FD.applyTheme = (id) => {
+        FD.themeChoice = id || "auto";
+        const t = FD.resolveTheme(FD.themeChoice);
+        const root = document.documentElement;
+        root.dataset.theme = FD.themeChoice;
+        if (!t) return;
+        for (const token of FD.themes.tokens) root.style.setProperty(`--fd-${kebab(token)}`, t[token]);
+        root.dataset.scheme = t.scheme;
+        root.dataset.resolvedTheme = t.id;
+        document.querySelector('meta[name="color-scheme"]').setAttribute("content", t.scheme);
+    };
+    // Automatic theme: light treatment over bright photos, dark over the rest. The photo
+    // is same-origin, so reading a 24x14 thumbnail of it is cheap and allowed.
+    const probe = document.createElement("canvas");
+    probe.width = 24; probe.height = 14;
+    FD.measurePhoto = (img) => {
+        try {
+            const ctx = probe.getContext("2d", { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, probe.width, probe.height);
+            const px = ctx.getImageData(0, 0, probe.width, probe.height).data;
+            let sum = 0;
+            for (let i = 0; i < px.length; i += 4) sum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+            const bright = sum / (px.length / 4) / 255 > 0.62;
+            if (bright !== FD.photoBright) {
+                FD.photoBright = bright;
+                if (FD.themeChoice === "auto") FD.applyTheme("auto");
+            }
+        } catch (e) { /* keep the current treatment */ }
+    };
+
     // ---------- live config changes from the phone ----------
+    // Only timers that are set up once at start need a reload; themes, density, widget
+    // visibility, positions and music on/off apply in place.
+    const reloadKeys = (c) => JSON.stringify([c.slideshow, c.voice && c.voice.enabled, c.display && [c.display.autoHide, c.display.autoHideMin,
+        c.display.autoHideSec, c.display.autoCycle, c.display.cycleShowMin, c.display.cycleShowSec, c.display.cycleHideMin,
+        c.display.cycleHideSec, c.display.burnInProtection]]);
     FD.applyNewConfig = (fresh) => {
         const cur = typeof config !== "undefined" ? config : {};
-        const old = JSON.stringify(cur.display) + JSON.stringify(cur.slideshow) +
-                    JSON.stringify(cur.music && cur.music.show) + JSON.stringify(cur.voice && cur.voice.enabled);
-        const neu = JSON.stringify(fresh.display) + JSON.stringify(fresh.slideshow) + JSON.stringify(fresh.music && fresh.music.show) +
-                    JSON.stringify(fresh.voice && fresh.voice.enabled);
         FD.saveLast("/api/config", fresh);
-        if (old !== neu) {
-            // Layout-level settings need a reload; wait until the settings panel is closed.
+        if (reloadKeys(cur) !== reloadKeys(fresh)) {
+            // Wait until the settings panel is closed so editing on the wall is not interrupted.
             if (document.body.classList.contains("settings-open")) FD.pendingReload = true; else FD.reloadWhenReady();
             return;
         }
         config = fresh;
-        applyConfig(); applyPhotoEffects(); applyOverlayTheme(); FD.applyWallScale();
+        applyConfig(); applyPhotoEffects(); FD.applyWallScale(); Music.applyVisibility(); Music.render();
         loadWeather(); loadNews(true); loadStocks(true); loadCommute(); loadCalendar(); loadNotes(); loadPhotos();
         updateClock();
+        FD.lastConfigApplied = Date.now();
     };
 
     // ---------- photos that fail to load are skipped ----------
@@ -246,7 +303,7 @@
     // ---------- YouTube only when music is used ----------
     let ytRequested = false;
     FD.ensureYouTube = () => {
-        if (ytRequested) return;
+        if (ytRequested || !(typeof config !== "undefined" && config.music && config.music.show)) return;
         ytRequested = true;
         const s = document.createElement("script");
         s.src = "https://www.youtube.com/iframe_api";

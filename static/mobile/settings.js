@@ -1,5 +1,6 @@
 // Phone settings: one form per schema section (/api/config/schema), saved as partial config.
 import { api, act, el, toast, waitForSupervisor } from "./api.js";
+import { loadThemes, openThemePicker } from "./display.js";
 
 const TIMES = [];
 for (let h = 0; h < 24; h++) for (const m of ["00", "30"]) {
@@ -47,6 +48,10 @@ function control(field, value) {
   const t = field.type;
   if (field.readOnly) return el("output", { id, text: value === true ? "Yes" : value === false ? "No" : String(value ?? "") });
   if (t === "bool") return el("input", { id, type: "checkbox", role: "switch", checked: !!value });
+  if (t === "theme") {
+    const name = (field.options.find((o) => o[0] === value) || [value, value])[1];
+    return el("button", { id, type: "button", class: "secondary", dataset: { value }, onclick: () => openThemePicker() }, `${name} · Change`);
+  }
   if (t === "enum" || (t === "int" && field.options)) {
     const sel = el("select", { id }, field.options.map(([v, label]) => el("option", { value: String(v), text: label })));
     sel.value = String(value);
@@ -78,6 +83,7 @@ function readControl(field, root) {
   const node = root.querySelector(`#${CSS.escape(fieldId(field.key))}`);
   if (!node || field.readOnly) return undefined;
   const t = field.type;
+  if (t === "theme") return undefined;
   if (t === "bool") return node.checked;
   if (t === "urllist" || t === "hostlist") return node.getValue();
   if (t === "int") return parseInt(node.value, 10);
@@ -200,7 +206,7 @@ function photoExtras(section) {
 
 export async function renderSettings(root, { openSection } = {}) {
   let schema, cfg;
-  try { [schema, cfg] = await Promise.all([api("/api/config/schema"), api("/api/config")]); }
+  try { [schema, cfg] = await Promise.all([api("/api/config/schema"), api("/api/config"), loadThemes()]); }
   catch (e) { root.replaceChildren(el("p", { class: "error", text: e.message })); return; }
   const rerender = () => renderSettings(root, { openSection: root.querySelector("details[open]")?.dataset.section });
   const nodes = [];

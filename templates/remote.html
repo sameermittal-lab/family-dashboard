@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="/static/mobile/remote.css?v={{ asset_version }}">
 <script type="module" src="/static/mobile/main.js?v={{ asset_version }}"></script>
 </head>
-<body data-version="{{ app_version }}">
+<body data-version="{{ app_version }}" data-asset-version="{{ asset_version }}">
 <svg class="sprite" aria-hidden="true" focusable="false">
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14M18 6l-9 6 9 6z"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6z"/></symbol>
@@ -44,6 +44,9 @@
   <section id="tab-home" class="tab" aria-labelledby="nav-home">
     <div class="card status-card" id="wall-status"><span class="muted">Checking the wall…</span></div>
 
+    <h2>Wall display</h2>
+    <div class="card stack" id="display-root"><p class="muted">Loading…</p></div>
+
     <h2>Slideshow</h2>
     <div class="row4">
       <button class="big" data-action="prev_photo" aria-label="Previous photo"><svg><use href="#i-prev"/></svg></button>
@@ -73,17 +76,7 @@
     <p id="vol-note" class="muted small" hidden>Volume control works on the Windows kiosk only.</p>
 
     <h2>Music</h2>
-    <form id="music-form" class="search" autocomplete="off">
-      <input id="music-q" type="search" placeholder="Search songs or artists" aria-label="Search music" maxlength="100">
-      <button class="primary" type="submit">Search</button>
-    </form>
-    <ul id="music-results" class="list"></ul>
-    <div class="row4">
-      <button class="big" data-action="prev_song" aria-label="Previous song"><svg><use href="#i-prev"/></svg></button>
-      <button class="big" data-action="pause_music" aria-label="Pause music"><svg><use href="#i-pause"/></svg></button>
-      <button class="big" data-action="resume_music" aria-label="Resume music"><svg><use href="#i-play"/></svg></button>
-      <button class="big" data-action="next_song" aria-label="Next song"><svg><use href="#i-next"/></svg></button>
-    </div>
+    <div class="card stack" id="music-root"><p class="muted">Loading…</p></div>
   </section>
 
   <section id="tab-notes" class="tab" aria-labelledby="nav-notes" hidden>

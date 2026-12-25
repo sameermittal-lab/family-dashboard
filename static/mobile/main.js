@@ -1,6 +1,8 @@
 // Phone remote: Control, Notes, Settings and System tabs. Every control is a direct,
 // validated API call; nothing depends on the voice assistant.
 import { act, ago, api, el, icon, toast, waitForSupervisor } from "./api.js";
+import { renderDisplay } from "./display.js";
+import { renderMusic } from "./music.js";
 import { renderSettings } from "./settings.js";
 
 const params = new URLSearchParams(location.search);
@@ -14,6 +16,7 @@ function showTab(name) {
   currentTab = name;
   for (const sec of document.querySelectorAll(".tab")) sec.hidden = sec.id !== `tab-${name}`;
   for (const b of document.querySelectorAll(".tabbar button")) b.toggleAttribute("aria-current", b.dataset.tab === name);
+  if (name === "home") document.dispatchEvent(new Event("fd-home"));
   if (name === "notes") loadNotes();
   if (name === "settings") renderSettings(document.getElementById("settings-root"));
   if (name === "system") renderSystem();
@@ -96,26 +99,6 @@ async function setupVolume() {
     if (!volumeSupported) return;
     const res = await act("volume_mute", {}, { quiet: true }).catch(() => null);
     if (res && res.result) mute.firstElementChild.replaceWith(icon(res.result.muted ? "i-mute" : "i-vol"));
-  });
-}
-
-function setupMusic() {
-  const form = document.getElementById("music-form");
-  const list = document.getElementById("music-results");
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const q = document.getElementById("music-q").value.trim();
-    if (q.length < 2) return;
-    list.replaceChildren(el("li", { class: "muted", text: "Searching…" }));
-    try {
-      const res = await api(`/api/youtube/search?q=${encodeURIComponent(q)}`);
-      if (res.error) { list.replaceChildren(el("li", { class: "muted", text: res.error })); return; }
-      if (!res.results.length) { list.replaceChildren(el("li", { class: "muted", text: "No results" })); return; }
-      list.replaceChildren(...res.results.map((r) => el("li", {},
-        el("button", { type: "button", class: "row-btn", onclick: () => act("play_music", { videoId: r.videoId, title: r.title.slice(0, 200) }, { label: "Playing on the wall" }) },
-          el("span", { class: "grow" }, el("span", { class: "ellipsis block", text: r.title }), el("span", { class: "muted small ellipsis block", text: r.channel })),
-          icon("i-play")))));
-    } catch (e) { list.replaceChildren(el("li", { class: "error", text: e.message })); }
   });
 }
 
@@ -233,7 +216,8 @@ function start() {
   for (const b of document.querySelectorAll(".tabbar button")) b.addEventListener("click", () => showTab(b.dataset.tab));
   wireActions();
   setupVolume();
-  setupMusic();
+  renderDisplay(document.getElementById("display-root"));
+  renderMusic(document.getElementById("music-root"), () => currentTab === "home");
   setupNotes();
   heartbeat();
   wallStatus();

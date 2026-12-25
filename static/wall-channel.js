@@ -17,23 +17,18 @@
             if (a.panel === "calendar") executeVoiceAction({ action: "show_calendar" });
             else if (a.panel === "weather") executeVoiceAction({ action: "show_weather" });
             else if (a.panel === "notes") executeVoiceAction({ action: "show_notes" });
-            else if (a.panel === "music") { const w = document.getElementById("music-widget"); if (w) w.style.display = ""; }
+            else if (a.panel === "music") { Music.require(); FD.openMusicPanel(); }
         },
         close_panels: () => executeVoiceAction({ action: "close_panels" }),
-        play_music: (a) => {
-            const w = document.getElementById("music-widget");
-            if (w) w.style.display = "";
-            if (typeof ensureYouTube === "function") ensureYouTube();
-            playYTVideo({ videoId: a.videoId, title: a.title || "" });
-        },
-        pause_music: () => { if (!(ytPlayer && ytReady)) throw new Error("music player is not ready"); ytPlayer.pauseVideo(); },
-        resume_music: () => { if (!(ytPlayer && ytReady)) throw new Error("music player is not ready"); ytPlayer.playVideo(); },
-        next_song: () => executeVoiceAction({ action: "next_song" }),
-        prev_song: () => {
-            if (!ytQueue.length) throw new Error("nothing queued");
-            ytQueueIndex = (ytQueueIndex - 1 + ytQueue.length) % ytQueue.length;
-            playYTVideo(ytQueue[ytQueueIndex]);
-        },
+        play_music: (a) => Music.play(a),
+        pause_music: () => Music.pause(),
+        resume_music: () => Music.resume(),
+        next_song: () => Music.next(),
+        prev_song: () => Music.prev(),
+        music_toggle: () => Music.toggle(),
+        music_mute: (a) => Music.setMuted(a.muted),
+        music_volume: (a) => Music.setVolume(a.level),
+        music_play_index: (a) => Music.playIndex(a.index),
         show_onboarding: (a) => { if (window.FD && FD.showOnboarding) FD.showOnboarding(a.seconds || 120); else throw new Error("not supported"); },
         reload_display: () => reloadWhenReady(),
         apply_config: async () => {

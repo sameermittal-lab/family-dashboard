@@ -8,92 +8,133 @@
     <link rel="stylesheet" href="/static/vendor/fonts/fonts.css?v={{ asset_version }}">
     <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css?v={{ asset_version }}">
     <link rel="stylesheet" href="/static/styles.css?v={{ asset_version }}">
+    <link rel="stylesheet" href="/static/wall.css?v={{ asset_version }}">
 </head>
 <body data-asset-version="{{ asset_version }}">
     <div id="slideshow-container">
         <div id="slide-current" class="slide active"></div>
         <div id="slide-next" class="slide"></div>
+        <div id="photo-shade" aria-hidden="true"></div>
 
-        <div id="clock-overlay">
-            <div id="clock-time"></div>
-            <div id="clock-date"></div>
+        <!-- One ambient canvas: compact widgets sit in eight regions over the photo.
+             Widgets are moved between regions by applyPosition(); a region stacks its widgets. -->
+        <div id="overlay-layer">
+            <div class="col col-left">
+                <div class="region" id="region-tl">
+                    <div id="clock-overlay">
+                        <div id="clock-time"></div>
+                        <div id="clock-date"></div>
+                    </div>
+                </div>
+                <div class="region" id="region-cl"></div>
+                <div class="region" id="region-bl">
+                    <section id="calendar-widget" class="fd-card" style="display:none;">
+                        <div class="fd-label">Coming up</div>
+                        <div id="calendar-widget-list"></div>
+                    </section>
+                    <div id="news-cards" style="display:none;"></div>
+                </div>
+            </div>
+            <div class="col col-center">
+                <div class="region" id="region-tc"></div>
+                <div class="region" id="region-bc">
+                    <div id="photo-info">
+                        <div id="photo-filename"></div>
+                        <div id="photo-meta"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col col-right">
+                <div class="region" id="region-tr">
+                    <section id="weather-widget" class="fd-card" style="display:none;"></section>
+                    <section id="commute-widget" class="fd-card" style="display:none;"></section>
+                </div>
+                <div class="region" id="region-cr"></div>
+                <div class="region" id="region-br">
+                    <section id="pinned-note" class="fd-card" style="display:none;">
+                        <button id="pinned-note-close" aria-label="Unpin notes"><i class="fas fa-times"></i></button>
+                        <div class="pinned-note-icon fd-label"><i class="fas fa-thumbtack"></i> Pinned</div>
+                    </section>
+                    <section id="music-widget" class="fd-card" style="display:none;" aria-label="Music">
+                        <div class="mw-top">
+                            <div class="music-art" id="music-art-display"><i class="fas fa-music"></i></div>
+                            <div class="music-info">
+                                <div class="music-title" id="music-title-display">Nothing playing</div>
+                                <div class="music-artist" id="music-artist-display">Search from your phone or here</div>
+                            </div>
+                            <button class="music-btn" id="music-expand-btn" aria-label="Search and queue"><i class="fas fa-magnifying-glass"></i></button>
+                        </div>
+                        <div class="mw-controls">
+                            <button class="music-btn" id="music-prev-btn" aria-label="Previous song"><i class="fas fa-backward-step"></i></button>
+                            <button class="music-btn music-btn-play" id="music-play-btn" aria-label="Play"><i class="fas fa-play"></i></button>
+                            <button class="music-btn" id="music-next-btn" aria-label="Next song"><i class="fas fa-forward-step"></i></button>
+                            <button class="music-btn" id="music-mute-btn" aria-label="Mute music" aria-pressed="false"><i class="fas fa-volume-high"></i></button>
+                            <input type="range" id="music-volume" min="0" max="100" value="60" aria-label="Music volume">
+                        </div>
+                        <div class="music-progress-row">
+                            <div class="music-progress"><div class="music-progress-fill" id="music-progress-bar"></div></div>
+                            <span class="music-time" id="music-time-display"></span>
+                        </div>
+                        <div class="music-up-next" id="music-up-next" style="display:none;"></div>
+                    </section>
+                </div>
+            </div>
         </div>
 
-        <div id="weather-widget" style="display:none;"></div>
-        <div id="commute-widget" style="display:none;"></div>
-
-        <div id="music-widget" style="display:none;">
-            <div class="music-now-playing" id="music-launcher">
-                <div class="music-art" id="music-art-display">🎵</div>
-                <div class="music-info">
-                    <div class="music-title" id="music-title-display">No music playing</div>
-                    <div class="music-artist" id="music-artist-display">Say "Play [song]" or use search</div>
-                </div>
-                <button class="music-btn" id="music-search-toggle" title="Search"><i class="fas fa-search"></i></button>
-            </div>
-            <div class="music-controls-row">
-                <button class="music-btn" id="music-shuffle-btn" title="Shuffle"><i class="fas fa-shuffle"></i></button>
-                <button class="music-btn" id="music-prev-btn"><i class="fas fa-backward-step"></i></button>
-                <button class="music-btn music-btn-play" id="music-play-btn"><i class="fas fa-play"></i></button>
-                <button class="music-btn" id="music-next-btn"><i class="fas fa-forward-step"></i></button>
-                <button class="music-btn" id="music-repeat-btn" title="Repeat"><i class="fas fa-repeat"></i></button>
-            </div>
-            <div class="music-progress-row">
-                <span class="music-time" id="music-time-display"></span>
-                <div class="music-progress"><div class="music-progress-fill" id="music-progress-bar"></div></div>
-            </div>
-            <div class="music-up-next" id="music-up-next" style="display:none;"></div>
-            <div class="music-expanded" id="music-search-panel" style="display:none;">
-                <div class="music-search-bar">
-                    <i class="fas fa-search"></i>
-                    <input type="text" id="music-search-input" placeholder="Search songs, artists...">
-                    <button id="music-search-close" style="background:none;border:none;color:rgba(255,255,255,0.4);cursor:pointer;font-size:14px;padding:4px 8px;"><i class="fas fa-times"></i></button>
-                </div>
-                <div id="music-search-results"></div>
-            </div>
-        </div>
-
-        <div id="stock-ticker" style="display:none;">
-            <div class="ticker-label" style="background:#34a853;"><i class="fas fa-chart-line"></i> STOCKS</div>
+        <div id="stock-ticker" class="fd-ticker" style="display:none;">
+            <div class="ticker-label"><i class="fas fa-chart-line"></i> Markets</div>
             <div class="ticker-track"><div class="ticker-content" id="stock-ticker-content"></div></div>
         </div>
-
-        <div id="news-ticker" style="display:none;">
-            <div class="ticker-label"><i class="fas fa-newspaper"></i> NEWS</div>
+        <div id="news-ticker" class="fd-ticker" style="display:none;">
+            <div class="ticker-label"><i class="fas fa-newspaper"></i> News</div>
             <div class="ticker-track"><div class="ticker-content" id="ticker-content"></div></div>
         </div>
-        <div id="news-cards" style="display:none;"></div>
 
-        <div id="pinned-note" style="display:none;">
-            <button id="pinned-note-close"><i class="fas fa-times"></i></button>
-            <div class="pinned-note-icon"><i class="fas fa-thumbtack"></i></div>
-            <div class="pinned-note-text"></div>
-            <div class="pinned-note-meta"></div>
-        </div>
+        <div id="network-status" class="network-ok" aria-hidden="true"></div>
 
-        <div id="photo-info">
-            <div id="photo-filename"></div>
-            <div id="photo-meta"></div>
-        </div>
-
-        <div id="fab-container">
-            <button id="btn-mic" class="fab" title="Voice Command (M)"><i class="fas fa-microphone"></i></button>
-            <button id="btn-keyboard" class="fab" title="Keyboard (K)"><i class="fas fa-keyboard"></i></button>
-            <button id="btn-notes" class="fab" title="Notes (N)"><i class="fas fa-sticky-note"></i></button>
-            <button id="btn-calendar" class="fab" title="Calendar (C)"><i class="fas fa-calendar-alt"></i></button>
-            <button id="btn-settings" class="fab" title="Settings (S)"><i class="fas fa-cog"></i></button>
-        </div>
-
-        <div id="network-status" class="network-ok"><i class="fas fa-wifi"></i></div>
-        <div id="playback-bar">
-            <button class="pb-btn" id="pb-prev" title="Previous"><i class="fas fa-backward-step"></i></button>
-            <button class="pb-btn pb-btn-main" id="pb-playpause" title="Pause/Play"><i class="fas fa-pause"></i></button>
-            <button class="pb-btn" id="pb-next" title="Next"><i class="fas fa-forward-step"></i></button>
-            <div class="pb-sep"></div>
-            <button class="pb-btn" id="pb-mute" title="Mute video"><i class="fas fa-volume-up"></i></button>
-            <div class="pb-volume"><input type="range" id="pb-volume-slider" min="0" max="100" value="50"></div>
+        <!-- Touch controls: hidden until the screen is touched. -->
+        <div id="control-dock">
+            <div id="playback-bar">
+                <button class="pb-btn" id="pb-prev" aria-label="Previous photo"><i class="fas fa-backward-step"></i></button>
+                <button class="pb-btn pb-btn-main" id="pb-playpause" aria-label="Pause or play photos"><i class="fas fa-pause"></i></button>
+                <button class="pb-btn" id="pb-next" aria-label="Next photo"><i class="fas fa-forward-step"></i></button>
+                <div class="pb-sep"></div>
+                <button class="pb-btn" id="pb-mute" aria-label="Mute system sound"><i class="fas fa-volume-up"></i></button>
+                <div class="pb-volume"><input type="range" id="pb-volume-slider" min="0" max="100" value="50" aria-label="System volume"></div>
+            </div>
+            <div id="fab-container">
+                <button id="btn-mic" class="fab" aria-label="Voice command"><i class="fas fa-microphone"></i></button>
+                <button id="btn-keyboard" class="fab" aria-label="On-screen keyboard"><i class="fas fa-keyboard"></i></button>
+                <button id="btn-music" class="fab" aria-label="Music"><i class="fas fa-music"></i></button>
+                <button id="btn-notes" class="fab" aria-label="Notes"><i class="fas fa-sticky-note"></i></button>
+                <button id="btn-calendar" class="fab" aria-label="Calendar"><i class="fas fa-calendar-alt"></i></button>
+                <button id="btn-settings" class="fab" aria-label="Settings"><i class="fas fa-cog"></i></button>
+            </div>
         </div>
         <div id="progress-bar-container"><div id="progress-bar"></div></div>
+    </div>
+
+    <!-- Music Panel: search with the on-screen keyboard, results and the queue -->
+    <div id="music-panel" class="panel-hidden">
+        <div id="music-header">
+            <h2><i class="fas fa-music"></i> Music</h2>
+            <button id="btn-close-music" class="panel-close" aria-label="Close music"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="music-search-bar">
+            <i class="fas fa-magnifying-glass"></i>
+            <input type="text" id="music-search-input" data-vkb placeholder="Search songs or artists" autocomplete="off" maxlength="100">
+            <button id="music-search-clear" class="music-btn" aria-label="Clear search"><i class="fas fa-times"></i></button>
+        </div>
+        <div id="music-search-status" class="music-status"></div>
+        <div id="music-search-results" class="music-results"></div>
+        <div class="music-queue-head">
+            <span class="fd-label">Up next</span>
+            <div class="music-queue-modes">
+                <button class="music-btn" id="music-shuffle-btn" aria-label="Shuffle" aria-pressed="false"><i class="fas fa-shuffle"></i></button>
+                <button class="music-btn" id="music-repeat-btn" aria-label="Repeat" aria-pressed="false"><i class="fas fa-repeat"></i></button>
+            </div>
+        </div>
+        <div id="music-queue" class="music-queue"></div>
     </div>
 
     <!-- Calendar Panel -->
@@ -128,7 +169,7 @@
         </div>
         <div id="notes-content">
             <div class="note-input-area">
-                <textarea id="note-input" placeholder="Write a note..." rows="2"></textarea>
+                <textarea id="note-input" data-vkb placeholder="Write a note..." rows="2" maxlength="500"></textarea>
                 <div class="note-input-footer">
                     <div style="display:flex;gap:6px;align-items:center;">
                         <select id="note-color">
@@ -138,7 +179,7 @@
                             <option value="#ea4335">🔴</option>
                             <option value="#a259ff">🟣</option>
                         </select>
-                        <input type="text" id="note-author" placeholder="Your name" value="" style="width:100px;">
+                        <input type="text" id="note-author" data-vkb placeholder="Your name" value="" maxlength="40">
                     </div>
                     <button class="btn-primary btn-sm" id="btn-add-note"><i class="fas fa-plus"></i> Add</button>
                 </div>

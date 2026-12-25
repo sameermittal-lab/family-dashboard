@@ -56,13 +56,20 @@ def test_wall_text_is_readable_from_a_distance(open_page):
     assert small == []
 
 
-def test_youtube_is_not_loaded_until_music_is_used(open_page, server):
+def test_disabled_music_loads_no_youtube_even_when_asked(open_page, server):
     page, probe = _wall(open_page)
     page.wait_for_timeout(1000)
-    assert not any("youtube" in u for u in probe.external)
-    _post(server, "/api/actions/play_music", {"videoId": "dQw4w9WgXcQ", "title": "Test"})
-    page.wait_for_timeout(3000)
-    assert any("youtube.com/iframe_api" in u for u in probe.external)
+    seq = _post(server, "/api/actions/play_music", {"videoId": "dQw4w9WgXcQ", "title": "Test"})["seq"]
+    for _ in range(40):
+        with urllib.request.urlopen(f"{server.url}/api/actions/status/{seq}", timeout=5) as r:  # noqa: S310 (loopback test server)
+            st = json.loads(r.read())
+        if st["state"] in ("done", "failed"):
+            break
+        page.wait_for_timeout(250)  # a Playwright wait, so the page's routed requests keep flowing
+    assert st["state"] == "failed" and "turned off" in st["error"]
+    page.wait_for_timeout(1500)
+    assert not any("youtube" in u or "ytimg" in u for u in probe.external)
+    assert page.locator("#music-widget").is_hidden() and page.locator("#btn-music").is_hidden()
 
 
 def test_settings_open_as_the_phone_ui_and_close(open_page):
@@ -102,7 +109,7 @@ def test_phone_access_qr_when_tailscale_serve_is_ready(open_page):
 def test_note_html_is_shown_as_text(open_page, server):
     page, _ = _wall(open_page)
     _post(server, "/api/notes", {"text": "<img src=x onerror=alert(1)>Dinner at 7", "pinned": True})
-    page.wait_for_selector("#pinned-note .pinned-note-text:has-text('Dinner at 7')", timeout=10000)
+    page.wait_for_selector("#pinned-note .pinned-notes-container .pinned-note-text:has-text('Dinner at 7')", timeout=10000)
     assert page.locator("#pinned-note img").count() == 0
 
 
@@ -167,7 +174,7 @@ def test_wall_recovers_after_backend_restart(browser):
             time.sleep(0.5)
         page.wait_for_selector("#clock-time:not(:empty)", timeout=15000)
         assert page.evaluate("() => window.__marker") is None, "page reloaded after the backend came back"
-        page.wait_for_selector("#wall-status", state="hidden", timeout=15000)
+        page.wait_for_selector("#wall-status:not(:has-text('Reconnecting'))", timeout=15000)
     finally:
         ctx.close()
         srv.stop()

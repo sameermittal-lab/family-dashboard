@@ -31,6 +31,7 @@ let autoHideTimer = null;
 async function init() {
     config = await FD.bootstrapConfig();
     FD.setNotice("boot", FD.degradedStart ? "Showing saved settings while the dashboard service restarts" : "");
+    await FD.loadThemes();
     FD.applyWallScale();
     applyConfig();
     await loadPhotos();
@@ -53,12 +54,8 @@ async function init() {
     setupAutoHide();
     setupBurnInProtection();
     setupScreenSchedule();
-    applyOverlayTheme();
     applyPhotoEffects();
-    if (config.music.show) {
-        document.getElementById("music-widget").style.display = "";
-        FD.ensureYouTube();
-    }
+    Music.init();
     document.getElementById("btn-mic").style.display = config.voice && config.voice.enabled ? "" : "none";
     FD.started = true;
     setInterval(checkNetwork, 30000);
@@ -164,6 +161,7 @@ function renderSlide(container, index) {
             wrap1.appendChild(bg1);
             const img1 = document.createElement("img");
             img1.src = `/api/photo/${photo.id}`;
+            img1.addEventListener("load", () => FD.measurePhoto(img1), { once: true });
             img1.alt = "";
             img1.style.objectFit = "contain";
             wrap1.appendChild(img1);
@@ -221,6 +219,7 @@ function renderSlide(container, index) {
         img.style.objectFit = fit;
         img.src = `/api/photo/${photo.id}`;
         img.alt = "";
+        img.addEventListener("load", () => FD.measurePhoto(img), { once: true });
         if (photo.focusX !== undefined && photo.focusY !== undefined && img.style.objectFit === "cover") {
             img.style.objectPosition = `${photo.focusX}% ${photo.focusY}%`;
         }
@@ -359,7 +358,9 @@ function updateClock() {
 }
 
 // ==================== WEATHER ====================
-const WMO_CODES = {0:"☀️",1:"🌤️",2:"⛅",3:"☁️",45:"🌫️",48:"🌫️",51:"🌦️",53:"🌧️",55:"🌧️",61:"🌧️",63:"🌧️",65:"🌧️",71:"🌨️",73:"🌨️",75:"🌨️",77:"🌨️",80:"🌦️",81:"🌧️",82:"🌧️",85:"🌨️",86:"🌨️",95:"⛈️",96:"⛈️",99:"⛈️"};
+// Font Awesome icons (bundled) instead of emoji, so weather follows the theme colours.
+const WMO_ICONS = {0:"fa-sun",1:"fa-cloud-sun",2:"fa-cloud-sun",3:"fa-cloud",45:"fa-smog",48:"fa-smog",51:"fa-cloud-rain",53:"fa-cloud-rain",55:"fa-cloud-showers-heavy",61:"fa-cloud-rain",63:"fa-cloud-rain",65:"fa-cloud-showers-heavy",71:"fa-snowflake",73:"fa-snowflake",75:"fa-snowflake",77:"fa-snowflake",80:"fa-cloud-sun-rain",81:"fa-cloud-showers-heavy",82:"fa-cloud-showers-heavy",85:"fa-snowflake",86:"fa-snowflake",95:"fa-cloud-bolt",96:"fa-cloud-bolt",99:"fa-cloud-bolt"};
+function wmoIcon(code) { return `<i class="fas ${WMO_ICONS[code] || "fa-temperature-half"}" aria-hidden="true"></i>`; }
 const WMO_DESC = {0:"Clear",1:"Mostly Clear",2:"Partly Cloudy",3:"Overcast",45:"Foggy",48:"Fog",51:"Light Drizzle",53:"Drizzle",55:"Heavy Drizzle",61:"Light Rain",63:"Rain",65:"Heavy Rain",71:"Light Snow",73:"Snow",75:"Heavy Snow",80:"Showers",81:"Rain",82:"Heavy Rain",95:"Thunderstorm"};
 
 async function loadWeather() {
@@ -378,8 +379,8 @@ function renderWeather(data) {
     const sym = config.weather.unit === "f" ? "°" : "°";
     const cw = data.current_weather || {};
     const code = cw.weathercode || 0;
-    const icon = WMO_CODES[code] || "🌡️";
-    const desc = WMO_DESC[code] || "Unknown";
+    const icon = wmoIcon(code);
+    const desc = WMO_DESC[code] || "—";
     const temp = Math.round(cw.temperature || 0);
     const wind = Math.round(cw.windspeed || 0);
 
@@ -388,11 +389,11 @@ function renderWeather(data) {
     const nowHour = new Date().getHours();
 
     let hourlyHTML = "";
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 5; i++) {
         const idx = nowHour + i;
         if (idx >= (hourly.time || []).length) break;
-        const t = Math.round(hourly.temperature_2m[idx]);
-        const c = WMO_CODES[hourly.weathercode[idx]] || "🌡️";
+        const t = Math.round(Number(hourly.temperature_2m[idx]) || 0);
+        const c = wmoIcon(hourly.weathercode[idx]);
         const precip = Number(hourly.precipitation_probability ? hourly.precipitation_probability[idx] : 0) || 0;
         const label = i === 0 ? "Now" : `${(idx % 24) > 12 ? (idx%24)-12 : (idx%24)||12}${idx%24>=12?"p":"a"}`;
         const precipHTML = precip > 20 ? `<span class="wf-precip">${precip}%</span>` : "";
@@ -402,10 +403,10 @@ function renderWeather(data) {
     let dailyHTML = "";
     let daily3HTML = "";
     const dayNames = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-    for (let i = 0; i < Math.min(7, (daily.time || []).length); i++) {
-        const hi = Math.round(daily.temperature_2m_max[i]);
-        const lo = Math.round(daily.temperature_2m_min[i]);
-        const c = WMO_CODES[daily.weathercode[i]] || "🌡️";
+    for (let i = 0; i < Math.min(6, (daily.time || []).length); i++) {
+        const hi = Math.round(Number(daily.temperature_2m_max[i]) || 0);
+        const lo = Math.round(Number(daily.temperature_2m_min[i]) || 0);
+        const c = wmoIcon(daily.weathercode[i]);
         const precip = Number(daily.precipitation_probability_max ? daily.precipitation_probability_max[i] : 0) || 0;
         const d = new Date(daily.time[i]);
         const label = i === 0 ? "Today" : dayNames[d.getDay()];
@@ -429,12 +430,15 @@ function renderWeather(data) {
             <div class="weather-icon-big">${icon}</div>
             <div class="weather-temp-big">${temp}${sym}</div>
             <div><div class="weather-condition">${desc}</div>
-            <div class="weather-current-details">Humidity ${humidity}% · Wind ${wind}mph</div></div>
+            <div class="weather-current-details">Humidity ${humidity}% · Wind ${wind} mph</div></div>
         </div>
         <div id="weather-hourly" class="weather-forecast">${hourlyHTML}</div>
         <div id="weather-daily" class="weather-forecast" style="display:none;">${daily3HTML}</div>
         <div id="weather-weekly" class="weather-forecast" style="display:none;">${dailyHTML}</div>
     `;
+    const view = config.weather.defaultView || "hourly";
+    const btn = w.querySelector(`[data-wview="${view}"]`);
+    if (btn && view !== "hourly") btn.click();
 }
 
 function applyPhotoEffects() {
@@ -481,13 +485,13 @@ function applyWeatherFontScale() {
     if (!w) return;
     const scale = (config.weather.fontScale || 100) / 100;
     const sizes = {
-        ".weather-temp-big": 56, ".weather-icon-big": 44, ".weather-condition": 20,
-        ".weather-current-details": 16, ".weather-location": 16, ".wf-time": 15,
-        ".wf-icon": 24, ".wf-temp": 18, ".wf-temp-range": 15, ".wf-precip": 13,
+        ".weather-temp-big": 58, ".weather-icon-big": 40, ".weather-condition": 20,
+        ".weather-current-details": 15, ".weather-location": 15, ".wf-time": 14,
+        ".wf-icon": 19, ".wf-temp": 17, ".wf-temp-range": 14, ".wf-precip": 14,
         ".weather-view-btn": 14
     };
     for (const [sel, base] of Object.entries(sizes)) {
-        w.querySelectorAll(sel).forEach(el => el.style.fontSize = `${Math.round(base * scale)}px`);
+        w.querySelectorAll(sel).forEach(el => el.style.fontSize = `${Math.max(14, Math.round(base * scale))}px`);
     }
 }
 
@@ -513,6 +517,7 @@ async function loadNews(force) {
     if (!config.news.show) {
         document.getElementById("news-ticker").style.display = "none";
         document.getElementById("news-cards").style.display = "none";
+        layoutTickers();
         return;
     }
     const url = force ? "/api/news?force=true" : "/api/news";
@@ -553,10 +558,10 @@ function applyNewsTickerStyle() {
     const nfont = config.news.font || "Outfit";
     ticker.style.height = `${config.news.height || 42}px`;
     ticker.style.fontFamily = `'${nfont}', sans-serif`;
-    ticker.querySelectorAll(".ticker-item").forEach(i => i.style.fontSize = `${nfs}px`);
-    ticker.querySelectorAll(".ticker-source").forEach(i => i.style.fontSize = `${Math.max(nfs - 3, 8)}px`);
+    ticker.querySelectorAll(".ticker-item").forEach(i => i.style.fontSize = `${Math.max(nfs, 14)}px`);
+    ticker.querySelectorAll(".ticker-source").forEach(i => i.style.fontSize = `${Math.max(nfs - 6, 14)}px`);
     const label = ticker.querySelector(".ticker-label");
-    if (label) label.style.fontSize = `${Math.max(nfs - 3, 8)}px`;
+    if (label) label.style.fontSize = `${Math.max(nfs - 6, 14)}px`;
     // Apply scroll speed proportional to content width
     // Speed setting is now px/sec directly from the slider
     const pxPerSec = parseInt(config.news.speed) || 150;
@@ -567,18 +572,21 @@ function applyNewsTickerStyle() {
         const duration = Math.max(halfWidth / pxPerSec, 10);
         content.style.animationDuration = `${duration}s`;
     }
+    layoutTickers();
 }
 
 // ==================== STOCKS ====================
 async function loadStocks(force) {
     if (!config.stocks || !config.stocks.show) {
         document.getElementById("stock-ticker").style.display = "none";
+        layoutTickers();
         return;
     }
     const url = force ? "/api/stocks?force=true" : "/api/stocks";
     const data = await fetchJSON(url);
     if (!data || !data.articles || !data.articles.length) {
         document.getElementById("stock-ticker").style.display = "none";
+        layoutTickers();
         return;
     }
     const el = document.getElementById("stock-ticker-content");
@@ -596,10 +604,10 @@ function applyStockTickerStyle() {
     if (!st || !config.stocks) return;
     const sfs = config.stocks.fontSize || 12;
     st.style.height = `${config.stocks.height || 36}px`;
-    st.querySelectorAll(".ticker-item").forEach(i => i.style.fontSize = `${sfs}px`);
-    st.querySelectorAll(".ticker-source").forEach(i => i.style.fontSize = `${Math.max(sfs - 2, 8)}px`);
+    st.querySelectorAll(".ticker-item").forEach(i => i.style.fontSize = `${Math.max(sfs, 14)}px`);
+    st.querySelectorAll(".ticker-source").forEach(i => i.style.fontSize = `${Math.max(sfs - 4, 14)}px`);
     const label = st.querySelector(".ticker-label");
-    if (label) label.style.fontSize = `${Math.max(sfs - 2, 8)}px`;
+    if (label) label.style.fontSize = `${Math.max(sfs - 4, 14)}px`;
     // Scale animation duration to content width
     const content = st.querySelector(".ticker-content");
     if (content) {
@@ -607,12 +615,7 @@ function applyStockTickerStyle() {
         const duration = Math.max(halfWidth / 150, 10);
         content.style.animationDuration = `${duration}s`;
     }
-    // Position news ticker below stock ticker
-    const newsTicker = document.getElementById("news-ticker");
-    if (newsTicker && st.style.display !== "none") {
-        newsTicker.style.bottom = "0";
-        st.style.bottom = `${newsTicker.offsetHeight || 42}px`;
-    }
+    layoutTickers();
 }
 
 // ==================== NOTES ====================
@@ -657,47 +660,57 @@ function getTimeAgo(ts) {
 
 function showPinnedNotes(notes) {
     const el = document.getElementById("pinned-note");
-    if (!notes || notes.length === 0) {
+    if (!notes || notes.length === 0 || config.notes.showOverlay === false) {
         el.style.display = "none";
         return;
     }
-    let html = "";
-    notes.forEach(n => {
-        html += `<div class="pinned-note-item" style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">
-            <div class="pinned-note-text">${escapeHTML(n.text)}</div>
-            <div class="pinned-note-meta">${escapeHTML(n.author)} · ${getTimeAgo(n.timestamp)}</div>
-        </div>`;
-    });
-    el.querySelector(".pinned-note-icon").innerHTML = `<i class="fas fa-thumbtack"></i> <span class="pinned-count">${notes.length}</span>`;
-    // Replace the single text/meta with the multi-note container
+    el.querySelector(".pinned-note-icon").innerHTML = `<i class="fas fa-thumbtack"></i> Pinned${notes.length > 1 ? ` <span class="pinned-count">${notes.length}</span>` : ""}`;
     let container = el.querySelector(".pinned-notes-container");
     if (!container) {
         container = document.createElement("div");
         container.className = "pinned-notes-container";
-        container.style.cssText = "max-height:300px;overflow-y:auto;";
-        // Remove old single-note elements
-        const oldText = el.querySelector(".pinned-note-text");
-        const oldMeta = el.querySelector(".pinned-note-meta");
-        if (oldText) oldText.style.display = "none";
-        if (oldMeta) oldMeta.style.display = "none";
         el.appendChild(container);
     }
-    container.innerHTML = html;
+    container.replaceChildren(...notes.slice(0, 3).map(n => {
+        const item = document.createElement("div");
+        item.className = "pinned-note-item";
+        const text = document.createElement("div");
+        text.className = "pinned-note-text";
+        text.textContent = n.text;
+        const meta = document.createElement("div");
+        meta.className = "pinned-note-meta";
+        meta.textContent = `${n.author || "Family"} · ${getTimeAgo(n.timestamp)}`;
+        item.append(text, meta);
+        return item;
+    }));
     applyNoteOverlayStyle();
-    el.style.display = "block";
+    el.style.display = "";
+}
+
+// White (the shipped default) means "follow the theme"; any other colour is the user's choice.
+function themedColor(value) {
+    return !value || value.toLowerCase() === "#ffffff" ? "" : value;
+}
+
+function glassBackground(opacity, reference) {
+    if (opacity >= reference) {
+        const pct = Math.round(Math.min(1, (opacity - reference) / (100 - reference)) * 100);
+        return `color-mix(in srgb, var(--fd-surface-strong) ${pct}%, var(--fd-surface))`;
+    }
+    return `color-mix(in srgb, var(--fd-surface) ${Math.round(Math.max(0.3, opacity / reference) * 100)}%, transparent)`;
 }
 
 function applyNoteOverlayStyle() {
     const el = document.getElementById("pinned-note");
-    const textEl = el.querySelector(".pinned-note-text");
-    textEl.style.fontFamily = `'${config.notes.overlayFont}', sans-serif`;
-    textEl.style.fontSize = `${config.notes.overlayFontSize}px`;
-    textEl.style.color = config.notes.overlayColor;
-    textEl.style.fontWeight = config.notes.overlayWeight || "500";
-    textEl.style.fontStyle = config.notes.overlayItalic ? "italic" : "normal";
-    el.style.maxWidth = `${config.notes.overlayWidth}px`;
-    const alpha = (config.notes.overlayOpacity / 100) * 0.7;
-    el.style.background = `rgba(0,0,0,${alpha})`;
+    el.querySelectorAll(".pinned-notes-container .pinned-note-text").forEach(textEl => {
+        textEl.style.fontFamily = config.notes.overlayFont ? `'${config.notes.overlayFont}', Georgia, serif` : "";
+        textEl.style.fontSize = `${Math.max(14, config.notes.overlayFontSize)}px`;
+        textEl.style.color = themedColor(config.notes.overlayColor);
+        textEl.style.fontWeight = config.notes.overlayWeight || "400";
+        textEl.style.fontStyle = config.notes.overlayItalic ? "italic" : "normal";
+    });
+    el.style.setProperty("--note-width", `${config.notes.overlayWidth}px`);
+    el.style.background = glassBackground(config.notes.overlayOpacity, 50);
 }
 
 function setupNoteButtons() {
@@ -748,11 +761,58 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // ==================== CALENDAR ====================
+function renderCalendarWidget(data) {
+    const widget = document.getElementById("calendar-widget");
+    const list = document.getElementById("calendar-widget-list");
+    if (!config.calendar.connected || config.calendar.showWidget === false || !data || data.connected === false) {
+        widget.style.display = "none";
+        return;
+    }
+    const events = (data.events || []).slice(0, config.calendar.widgetEvents || 3);
+    const today = new Date().toDateString();
+    const tomorrow = new Date(Date.now() + 86400000).toDateString();
+    const rows = events.map(ev => {
+        const startRaw = (ev.start && (ev.start.dateTime || ev.start.date)) || "";
+        const allDay = !(ev.start && ev.start.dateTime);
+        const d = allDay ? new Date(`${startRaw}T00:00:00`) : new Date(startRaw);
+        const ds = d.toDateString();
+        const day = ds === today ? "" : ds === tomorrow ? "Tomorrow " : d.toLocaleDateString([], { weekday: "short" }) + " ";
+        const row = document.createElement("div");
+        row.className = "cw-event";
+        const time = document.createElement("div");
+        time.className = "cw-time";
+        const clock = allDay ? "All day" : d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        time.textContent = day ? `${day.trim()}\n${clock}` : clock;
+        const body = document.createElement("div");
+        const title = document.createElement("div");
+        title.className = "cw-title";
+        title.textContent = ev.summary || "Busy";
+        body.append(title);
+        if (ev.location) {
+            const where = document.createElement("div");
+            where.className = "cw-where";
+            where.textContent = ev.location;
+            body.append(where);
+        }
+        row.append(time, body);
+        return row;
+    });
+    if (!rows.length) {
+        const empty = document.createElement("div");
+        empty.className = "cw-empty";
+        empty.textContent = "Nothing scheduled";
+        rows.push(empty);
+    }
+    list.replaceChildren(...rows);
+    widget.style.display = "";
+}
+
 async function loadCalendar() {
-    if (!config.calendar.connected) return;
+    if (!config.calendar.connected) { renderCalendarWidget(null); return; }
     const data = await fetchJSON("/api/calendar");
+    renderCalendarWidget(data);
     if (!data || !data.events || !data.events.length) {
-        document.getElementById("agenda-events").innerHTML = '<p style="opacity:0.4;text-align:center;padding:40px;">No upcoming events</p>';
+        document.getElementById("agenda-events").innerHTML = '<p style="opacity:0.6;text-align:center;padding:40px;">No upcoming events</p>';
         return;
     }
 
@@ -795,8 +855,7 @@ async function loadCalendar() {
 
     // Also build week and month views
     loadCalendarEmbeds();
-    // Apply agenda font size after events are rendered
-    applyConfig();
+    applyAgendaFontSize();
 }
 
 function loadCalendarEmbeds() {
@@ -823,6 +882,7 @@ function loadCalendarEmbeds() {
 
 // ==================== COMMUTE ====================
 async function loadCommute() {
+    if (config.commute.show === false) { document.getElementById("commute-widget").style.display = "none"; return; }
     const data = await fetchJSON("/api/commute");
     if (!data) { document.getElementById("commute-widget").style.display = "none"; return; }
     const items = [];
@@ -833,14 +893,13 @@ async function loadCommute() {
             const traffic = d.durationValue < 1800 ? "light" : d.durationValue < 3600 ? "moderate" : "heavy";
             const trafficLabel = traffic === "light" ? "Light" : traffic === "moderate" ? "Moderate" : "Heavy";
             items.push(`<div class="commute-item">
-                <div class="commute-icon"><i class="fas fa-car"></i></div>
                 <div class="commute-info"><div class="commute-name">${escapeHTML(c.label || key)}</div><div class="commute-route">via ${escapeHTML(d.summary || "")}${d.stale ? " · last known" : ""}</div></div>
                 <div class="commute-eta"><div class="commute-time">${escapeHTML(d.duration)}</div><div class="commute-traffic traffic-${traffic}"><i class="fas fa-circle"></i> ${trafficLabel}</div></div>
             </div>`);
         }
     });
     if (items.length) {
-        document.getElementById("commute-widget").innerHTML = items.join('<div class="commute-divider"></div>');
+        document.getElementById("commute-widget").innerHTML = '<div class="fd-label"><i class="fas fa-car"></i> Traffic</div>' + items.join('<div class="commute-divider"></div>');
         document.getElementById("commute-widget").style.display = "";
     } else {
         document.getElementById("commute-widget").style.display = "none";
@@ -850,11 +909,13 @@ async function loadCommute() {
 // ==================== NETWORK STATUS ====================
 async function checkNetwork() {
     const data = await fetchJSON("/api/status");
-    const el = document.getElementById("network-status");
-    if (!data || !data.internet || !data.nas) {
-        el.className = "network-error";
-    } else {
-        el.className = "network-ok";
+    if (data) {
+        // Announce an internet outage for two minutes, then stay quiet: widgets mark their
+        // data as stale and the phone's System tab keeps the details.
+        if (data.internet) FD.netDownSince = null;
+        else if (!FD.netDownSince) FD.netDownSince = Date.now();
+        const recent = FD.netDownSince && Date.now() - FD.netDownSince < 120000;
+        FD.setNotice("network", recent ? "No internet. Showing the last weather, news and calendar." : "");
     }
     FD.lastStatus = data;
 }
@@ -911,19 +972,11 @@ let burnInInterval = null;
 
 function setupBurnInProtection() {
     if (!config.display.burnInProtection) return;
-    // Slowly shift all overlay positions by a few pixels every 5 minutes
     burnInInterval = setInterval(() => {
-        const offset = Math.floor(Math.random() * 10) - 5; // -5 to +5 px
-        const offsetY = Math.floor(Math.random() * 10) - 5;
-        document.querySelectorAll("#clock-overlay, #weather-widget, #commute-widget, #music-widget, #pinned-note, #news-ticker, #stock-ticker, #playback-bar").forEach(el => {
-            const currentTop = parseInt(el.style.top) || 0;
-            const currentLeft = parseInt(el.style.left) || 0;
-            if (el.style.top && el.style.top !== "auto") el.style.marginTop = `${offset}px`;
-            if (el.style.left && el.style.left !== "auto") el.style.marginLeft = `${offsetY}px`;
-            if (el.style.bottom && el.style.bottom !== "auto") el.style.marginBottom = `${offset}px`;
-            if (el.style.right && el.style.right !== "auto") el.style.marginRight = `${offsetY}px`;
-        });
-    }, 300000); // Every 5 minutes
+        const root = document.documentElement.style;
+        root.setProperty("--fd-burn-x", `${Math.round(Math.random() * 10 - 5)}px`);
+        root.setProperty("--fd-burn-y", `${Math.round(Math.random() * 8 - 4)}px`);
+    }, 300000);
 }
 
 // ==================== SCREEN SCHEDULE ====================
@@ -966,18 +1019,10 @@ function setupScreenSchedule() {
     scheduleInterval = setInterval(checkSchedule, 30000);
 }
 
-// ==================== OVERLAY THEME ====================
+// ==================== THEME AND DENSITY ====================
 function applyOverlayTheme() {
-    const theme = config.display.overlayTheme || "auto";
-    const container = document.getElementById("slideshow-container");
-    // Remove existing theme classes
-    container.classList.remove("theme-light", "theme-dark");
-    if (theme === "light") {
-        container.classList.add("theme-light");
-    } else if (theme === "dark") {
-        container.classList.add("theme-dark");
-    }
-    // "auto" = default styling, no class added
+    FD.applyTheme(config.display.theme || "auto");
+    document.documentElement.dataset.density = config.display.density || "all";
 }
 
 // ==================== PLAYBACK CONTROLS ====================
@@ -1065,28 +1110,32 @@ function setupPlaybackBar() {
 }
 
 function updatePlaybackBarPosition() {
-    const bar = document.getElementById("playback-bar");
-    if (!bar) return;
-    const bottomOff = getBottomOffset() + 8;
-    bar.style.bottom = `${bottomOff}px`;
+    layoutTickers();
 }
 
 // ==================== PANELS ====================
 function setupPanels() {
     const cal = document.getElementById("calendar-panel");
     const notes = document.getElementById("notes-panel");
+    const music = document.getElementById("music-panel");
 
     const closeAll = () => {
         cal.classList.remove("panel-visible", "panel-fullscreen");
         notes.classList.remove("panel-visible");
+        music.classList.remove("panel-visible");
         FD.closeSettings();
     };
+    FD.closePanels = closeAll;
+    FD.openMusicPanel = () => { closeAll(); music.classList.add("panel-visible"); Music.renderQueue(); };
 
     document.getElementById("btn-calendar").addEventListener("click", e => { e.stopPropagation(); closeAll(); cal.classList.toggle("panel-visible"); });
     document.getElementById("btn-settings").addEventListener("click", e => { e.stopPropagation(); closeAll(); FD.openSettings(); });
     document.getElementById("btn-notes").addEventListener("click", e => { e.stopPropagation(); closeAll(); notes.classList.toggle("panel-visible"); });
     document.getElementById("btn-close-calendar").addEventListener("click", closeAll);
     document.getElementById("btn-close-notes").addEventListener("click", () => notes.classList.remove("panel-visible"));
+    document.getElementById("btn-close-music").addEventListener("click", () => music.classList.remove("panel-visible"));
+    document.getElementById("btn-music").addEventListener("click", e => { e.stopPropagation(); FD.openMusicPanel(); });
+    document.getElementById("calendar-widget").addEventListener("click", e => { e.stopPropagation(); closeAll(); cal.classList.add("panel-visible"); });
 
     // Mic button
     document.getElementById("btn-mic").addEventListener("click", e => {
@@ -1122,14 +1171,15 @@ function setupPanels() {
             vkbTarget = e.target;
             document.getElementById("vkb-preview").textContent = e.target.value;
             document.getElementById("vkb-label").textContent = (e.target.placeholder || e.target.id || "Input") + ":";
+            document.querySelector("#vkb-overlay .vkb-emoji-row").style.display = e.target.tagName === "TEXTAREA" ? "" : "none";
             document.getElementById("vkb-overlay").style.display = "block";
         }
     }
 
-    [cal, notes].forEach(p => p.addEventListener("click", e => e.stopPropagation()));
+    [cal, notes, music].forEach(p => p.addEventListener("click", e => e.stopPropagation()));
 
     document.getElementById("slideshow-container").addEventListener("click", e => {
-        if (e.target.closest("#fab-container,#weather-widget,#commute-widget,#music-widget,#pinned-note")) return;
+        if (e.target.closest("#control-dock,#weather-widget,#commute-widget,#music-widget,#pinned-note,#calendar-widget")) return;
         closeAll();
     });
 
@@ -1165,115 +1215,94 @@ function setupPanels() {
 
 // ==================== APPLY CONFIG ====================
 function applyConfig() {
-    // Clock
+    applyOverlayTheme();
+
     const clockEl = document.getElementById("clock-overlay");
     clockEl.style.fontFamily = `'${config.clock.fontFamily}', sans-serif`;
     document.getElementById("clock-time").style.fontSize = `${config.clock.fontSize}px`;
     document.getElementById("clock-time").style.fontWeight = config.clock.fontWeight;
-    clockEl.style.color = config.clock.color;
+    clockEl.style.color = themedColor(config.clock.color);
     clockEl.style.fontStyle = config.clock.italic ? "italic" : "normal";
-    document.getElementById("clock-date").style.fontSize = `${config.clock.dateFontSize}px`;
+    document.getElementById("clock-date").style.fontSize = `${Math.max(14, config.clock.dateFontSize)}px`;
     applyPosition(clockEl, config.clock.position);
 
-    // Weather
     const weatherEl = document.getElementById("weather-widget");
     applyPosition(weatherEl, config.weather.position);
-    const wAlpha = (config.weather.opacity / 100) * 0.7;
-    weatherEl.style.background = `rgba(0,0,0,${wAlpha})`;
-    const wScale = config.weather.scale || 100;
-    const wFontScale = config.weather.fontScale || 100;
-    // Widget scale via transform
-    weatherEl.style.transform = wScale !== 100 ? `scale(${wScale / 100})` : "";
-    weatherEl.style.transformOrigin = (config.weather.position || "bl").includes("r") ? "bottom right" : "bottom left";
-    // Font scale — only affects text, not box size
-    weatherEl.style.zoom = "";
-    weatherEl.style.fontSize = "";
+    weatherEl.style.background = glassBackground(config.weather.opacity, 70);
+    const wScale = (config.weather.scale || 100) / 100;
+    weatherEl.style.zoom = wScale !== 1 ? String(wScale) : "";
     applyWeatherFontScale();
+    if (!config.weather.show) weatherEl.style.display = "none";
 
-    // Commute position
-    const commuteEl = document.getElementById("commute-widget");
-    if (commuteEl) applyPosition(commuteEl, config.commute.position || "tr");
-
-    // Music position — offset from FABs if bottom-right
-    const musicEl = document.getElementById("music-widget");
-    if (musicEl) {
-        const musicPos = config.music.position || "br";
-        applyPosition(musicEl, musicPos);
-        if (musicPos === "br") {
-            musicEl.style.right = "100px"; // Offset from FABs
-        }
-    }
-
-    // Pinned note position
+    applyPosition(document.getElementById("commute-widget"), config.commute.position || "tr");
+    if (config.commute.show === false) document.getElementById("commute-widget").style.display = "none";
+    applyPosition(document.getElementById("calendar-widget"), config.calendar.widgetPosition || "bl");
+    if (config.calendar.showWidget === false) document.getElementById("calendar-widget").style.display = "none";
+    applyPosition(document.getElementById("music-widget"), config.music.position || "br");
     const pinnedEl = document.getElementById("pinned-note");
-    if (pinnedEl) applyPosition(pinnedEl, config.notes.overlayPosition || "cr");
+    applyPosition(pinnedEl, config.notes.overlayPosition || "br");
+    if (config.notes.showOverlay === false) pinnedEl.style.display = "none";
+    else applyNoteOverlayStyle();
 
-    // Progress bar
     document.getElementById("progress-bar-container").style.display = config.display.showProgressBar ? "" : "none";
     document.getElementById("photo-info").style.display = config.display.showPhotoInfo ? "" : "none";
 
-    // News ticker size
     applyNewsTickerStyle();
-    // Reposition playback bar
-    updatePlaybackBarPosition();
-    // Apply overlay theme
-    applyOverlayTheme();
+    applyStockTickerStyle();
 
-    // Stock ticker position (above news)
-    const stockEl = document.getElementById("stock-ticker");
-    const newsEl = document.getElementById("news-ticker");
-    if (stockEl && newsEl) {
-        const newsH = newsEl.style.display !== "none" ? (config.news.height || 42) : 0;
-        stockEl.style.bottom = `${newsH}px`;
-    }
-
-    // Calendar zoom
     const calZoom = config.calendar.zoom || 100;
     document.querySelectorAll("#cal-embed-week, #cal-embed-month").forEach(iframe => {
-        if (iframe) iframe.style.transform = calZoom !== 100 ? `scale(${calZoom / 100})` : "";
-        if (iframe) iframe.style.transformOrigin = "top left";
-        if (iframe && calZoom !== 100) { iframe.style.width = `${10000 / calZoom}%`; iframe.style.height = `${10000 / calZoom}%`; }
+        iframe.style.transform = calZoom !== 100 ? `scale(${calZoom / 100})` : "";
+        iframe.style.transformOrigin = "top left";
+        if (calZoom !== 100) { iframe.style.width = `${10000 / calZoom}%`; iframe.style.height = `${10000 / calZoom}%`; }
     });
-    // Agenda font size — apply to all child elements
+    applyAgendaFontSize();
+}
+
+function applyAgendaFontSize() {
     const agendaEl = document.getElementById("agenda-events");
-    if (agendaEl) {
-        const afs = config.calendar.agendaFontSize || 14;
-        agendaEl.style.fontSize = `${afs}px`;
-        agendaEl.querySelectorAll(".event-title").forEach(e => e.style.fontSize = `${afs}px`);
-        agendaEl.querySelectorAll(".event-time").forEach(e => e.style.fontSize = `${Math.max(afs - 3, 8)}px`);
-        agendaEl.querySelectorAll(".event-location").forEach(e => e.style.fontSize = `${Math.max(afs - 2, 8)}px`);
-        agendaEl.querySelectorAll(".events-section h3").forEach(e => e.style.fontSize = `${Math.max(afs - 2, 10)}px`);
-    }
+    if (!agendaEl) return;
+    const afs = Math.max(14, config.calendar.agendaFontSize || 18);
+    agendaEl.style.fontSize = `${afs}px`;
+    agendaEl.querySelectorAll(".event-title").forEach(e => e.style.fontSize = `${afs}px`);
+    agendaEl.querySelectorAll(".event-time").forEach(e => e.style.fontSize = `${Math.max(afs - 3, 14)}px`);
+    agendaEl.querySelectorAll(".event-location").forEach(e => e.style.fontSize = `${Math.max(afs - 2, 14)}px`);
+    agendaEl.querySelectorAll(".events-section h3").forEach(e => e.style.fontSize = `${Math.max(afs - 2, 14)}px`);
+}
+
+function isShown(el) {
+    return !!el && getComputedStyle(el).display !== "none";
+}
+
+// Tickers sit on the top or bottom edge; the widget layer and controls keep clear of them.
+function layoutTickers() {
+    const news = document.getElementById("news-ticker");
+    const stocks = document.getElementById("stock-ticker");
+    const newsTop = config.news && config.news.position === "top";
+    const newsH = isShown(news) ? (config.news.height || 52) : 0;
+    const stockH = isShown(stocks) ? (config.stocks.height || 46) : 0;
+    news.style.height = `${config.news.height || 52}px`;
+    stocks.style.height = `${(config.stocks && config.stocks.height) || 46}px`;
+    news.style.top = newsTop ? "0" : "auto";
+    news.style.bottom = newsTop ? "auto" : "0";
+    stocks.style.bottom = `${newsTop ? 0 : newsH}px`;
+    const root = document.documentElement.style;
+    root.setProperty("--fd-top-bar", `${newsTop ? newsH : 0}px`);
+    root.setProperty("--fd-bottom-bar", `${(newsTop ? 0 : newsH) + stockH}px`);
 }
 
 function getBottomOffset() {
-    // Calculate bottom offset based on visible ticker heights
-    let offset = 8;
-    const newsTicker = document.getElementById("news-ticker");
-    const stockTicker = document.getElementById("stock-ticker");
-    if (newsTicker && newsTicker.style.display !== "none") offset += newsTicker.offsetHeight || 42;
-    if (stockTicker && stockTicker.style.display !== "none") offset += stockTicker.offsetHeight || 36;
-    return offset;
+    layoutTickers();
+    return parseInt(getComputedStyle(document.documentElement).getPropertyValue("--fd-bottom-bar"), 10) || 0;
 }
 
+const REGIONS = ["tl", "tc", "tr", "cl", "cr", "bl", "bc", "br"];
+
+// A widget's position is the region it lives in; regions stack their widgets so they never overlap.
 function applyPosition(el, pos) {
-    // Reset all position properties explicitly to auto
-    el.style.top = "auto";
-    el.style.bottom = "auto";
-    el.style.left = "auto";
-    el.style.right = "auto";
-    el.style.transform = "none";
-    const bottomOff = getBottomOffset() + "px";
-    switch (pos) {
-        case "tl": el.style.top = "30px"; el.style.left = "36px"; break;
-        case "tc": el.style.top = "30px"; el.style.left = "50%"; el.style.transform = "translateX(-50%)"; break;
-        case "tr": el.style.top = "30px"; el.style.right = "36px"; break;
-        case "bl": el.style.bottom = bottomOff; el.style.left = "36px"; break;
-        case "bc": el.style.bottom = bottomOff; el.style.left = "50%"; el.style.transform = "translateX(-50%)"; break;
-        case "br": el.style.bottom = bottomOff; el.style.right = "36px"; break;
-        case "cl": el.style.top = "50%"; el.style.left = "36px"; el.style.transform = "translateY(-50%)"; break;
-        case "cr": el.style.top = "50%"; el.style.right = "36px"; el.style.transform = "translateY(-50%)"; break;
-    }
+    if (!el) return;
+    const region = document.getElementById(`region-${REGIONS.includes(pos) ? pos : "tl"}`);
+    if (el.parentElement !== region) region.appendChild(el);
 }
 
 // ==================== PHOTO EFFECTS DEFAULTS ====================
@@ -1305,6 +1334,8 @@ function setupVirtualKeyboard() {
         vkbTarget = input;
         preview.textContent = input.value;
         label.textContent = (input.placeholder || input.id || "Input") + ":";
+        // Emoji belong in a note, not in a song search or a name.
+        overlay.querySelector(".vkb-emoji-row").style.display = input.tagName === "TEXTAREA" ? "" : "none";
         overlay.style.display = "block";
     }
 
@@ -1371,20 +1402,35 @@ function setupVirtualKeyboard() {
     });
 
     overlay.addEventListener("click", e => { if (e.target === overlay) hideVKB(); });
+
+    // The wall has no keyboard: fields marked data-vkb open the on-screen keyboard when tapped.
+    FD.openKeyboard = showVKB;
+    FD.closeKeyboard = hideVKB;
+    document.addEventListener("focusin", e => {
+        if (e.target && e.target.matches && e.target.matches("[data-vkb]")) showVKB(e.target);
+    });
 }
 
 // ==================== YOUTUBE MUSIC PLAYER ====================
+// The YouTube IFrame API loads only while music is turned on (FD.ensureYouTube).
+// The wall owns playback. The phone sends commands through the command channel
+// (wall-channel.js) and reads what the wall reports to /api/display/music.
 let ytPlayer = null;
 let ytReady = false;
 let ytQueue = [];
-let ytQueueIndex = 0;
+let ytQueueIndex = -1;
 let ytWasPlaying = false;
 let ytProgressTimer = null;
 let ytShuffle = false;
 let ytRepeat = false;
+let ytPending = null;
+let ytMuted = false;
+let ytVolume = 60;
+let ytError = null;
+const YT_THUMB = /^https:\/\/i\.ytimg\.com\//;
 
 function isYTPlaying() {
-    return ytPlayer && ytReady && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING;
+    return !!(ytPlayer && ytReady && window.YT && ytPlayer.getPlayerState() === YT.PlayerState.PLAYING);
 }
 
 function pauseYTForInterruption() {
@@ -1402,202 +1448,391 @@ function resumeYTAfterInterruption() {
 }
 
 function onYouTubeIframeAPIReady() {
+    if (ytPlayer || !Music.enabled()) return;
     ytPlayer = new YT.Player("yt-player", {
         height: "1", width: "1",
-        playerVars: { autoplay: 1, controls: 0, origin: window.location.origin },
+        playerVars: { autoplay: 1, controls: 0, playsinline: 1, origin: window.location.origin },
         events: {
-            onReady: () => { ytReady = true; if (ytPending) { const it = ytPending; ytPending = null; playYTVideo(it); } },
+            onReady: () => {
+                ytReady = true;
+                ytPlayer.setVolume(ytVolume);
+                if (ytMuted) ytPlayer.mute();
+                FD.setNotice("music", "");
+                if (ytPending) { const item = ytPending; ytPending = null; Music.playItem(item); }
+                Music.render();
+                Music.report();
+            },
             onStateChange: (e) => {
-                const playBtn = document.getElementById("music-play-btn");
-                if (!playBtn) return;
-                if (e.data === YT.PlayerState.PLAYING) {
-                    playBtn.innerHTML = '<i class="fas fa-pause"></i>';
-                    startYTProgress();
-                } else {
-                    playBtn.innerHTML = '<i class="fas fa-play"></i>';
-                    if (e.data !== YT.PlayerState.BUFFERING) stopYTProgress();
-                }
-                if (e.data === YT.PlayerState.ENDED) {
-                    playNextInQueue();
-                }
-            }
-        }
+                if (e.data === YT.PlayerState.PLAYING) { ytError = null; startYTProgress(); }
+                else if (e.data !== YT.PlayerState.BUFFERING) stopYTProgress();
+                if (e.data === YT.PlayerState.ENDED) playNextInQueue();
+                Music.render();
+                Music.report();
+            },
+            onError: (e) => {
+                ytError = `This song cannot be played here (YouTube error ${Number(e.data) || 0})`;
+                Music.render();
+                Music.report();
+            },
+        },
     });
 }
 
 function startYTProgress() {
     stopYTProgress();
+    let ticks = 0;
     ytProgressTimer = setInterval(() => {
-        if (!ytPlayer || !ytReady) return;
-        const dur = ytPlayer.getDuration();
-        const cur = ytPlayer.getCurrentTime();
-        if (dur > 0) {
-            const pct = (cur / dur) * 100;
-            const bar = document.getElementById("music-progress-bar");
-            if (bar) bar.style.width = `${pct}%`;
-            // Update time display
-            const timeEl = document.getElementById("music-time-display");
-            if (timeEl) {
-                const fmt = s => { const m = Math.floor(s/60); const sec = Math.floor(s%60); return `${m}:${sec.toString().padStart(2,"0")}`; };
-                timeEl.textContent = `${fmt(cur)} / ${fmt(dur)}`;
-            }
-        }
+        Music.renderProgress();
+        if (++ticks % 10 === 0) Music.report();
     }, 500);
 }
 
 function stopYTProgress() {
     if (ytProgressTimer) { clearInterval(ytProgressTimer); ytProgressTimer = null; }
+    Music.renderProgress();
 }
 
 function playNextInQueue() {
-    if (ytQueue.length === 0) return;
-    if (ytRepeat) {
-        playYTVideo(ytQueue[ytQueueIndex]);
-        return;
-    }
-    if (ytShuffle) {
-        let next = Math.floor(Math.random() * ytQueue.length);
-        if (next === ytQueueIndex && ytQueue.length > 1) next = (next + 1) % ytQueue.length;
-        ytQueueIndex = next;
-    } else {
-        ytQueueIndex++;
-    }
-    if (ytQueueIndex < ytQueue.length) {
-        playYTVideo(ytQueue[ytQueueIndex]);
-    } else if (ytQueue.length > 0) {
-        // Loop back to start
-        ytQueueIndex = 0;
-        playYTVideo(ytQueue[ytQueueIndex]);
-    }
-    updateUpNext();
+    if (!ytQueue.length) return;
+    if (ytRepeat) { Music.playItem(ytQueue[ytQueueIndex]); return; }
+    Music.step(1);
 }
 
-let ytPending = null;
 function playYTVideo(item) {
-    if (!ytPlayer || !ytReady) { ytPending = item; FD.ensureYouTube(); return; }
-    ytPlayer.loadVideoById(item.videoId);
-    document.getElementById("music-title-display").textContent = item.title || "Playing";
-    document.getElementById("music-artist-display").textContent = item.channel || "";
-    // Reset progress
-    const bar = document.getElementById("music-progress-bar");
-    if (bar) bar.style.width = "0%";
-    const timeEl = document.getElementById("music-time-display");
-    if (timeEl) timeEl.textContent = "";
-    updateUpNext();
+    Music.play(item);
 }
 
 function updateUpNext() {
-    const el = document.getElementById("music-up-next");
-    if (!el) return;
-    if (ytQueue.length <= 1) { el.style.display = "none"; return; }
-    const nextIdx = ytShuffle ? -1 : (ytQueueIndex + 1) % ytQueue.length;
-    if (nextIdx < 0 || nextIdx >= ytQueue.length) { el.style.display = "none"; return; }
-    const next = ytQueue[nextIdx];
-    el.style.display = "flex";
-    el.innerHTML = `<span class="up-next-label">Up next</span>
-        <span class="up-next-title">${escapeHTML(next.title)}</span>`;
+    Music.render();
 }
 
 async function searchAndPlayMusic(query) {
-    FD.ensureYouTube();
-    const results = await fetchJSON(`/api/youtube/search?q=${encodeURIComponent(query)}`);
-    if (!results || !results.results || !results.results.length) {
+    if (!Music.enabled()) { speakText("Music is turned off in settings."); return; }
+    const data = await fetchJSON(`/api/youtube/search?q=${encodeURIComponent(query)}`);
+    if (!data || !data.results || !data.results.length) {
         speakText("Sorry, I couldn't find that song.");
         return;
     }
-    ytQueue = results.results;
-    ytQueueIndex = 0;
-    playYTVideo(ytQueue[0]);
-    speakText("Playing " + ytQueue[0].title);
+    Music.play({ ...data.results[0], queue: data.results });
+    speakText("Playing " + data.results[0].title);
 }
 
-function setupMusicWidget() {
-    const playBtn = document.getElementById("music-play-btn");
-    const nextBtn = document.getElementById("music-next-btn");
-    const prevBtn = document.getElementById("music-prev-btn");
-    const searchToggle = document.getElementById("music-search-toggle");
-    const searchPanel = document.getElementById("music-search-panel");
-    const searchInput = document.getElementById("music-search-input");
-    const searchResults = document.getElementById("music-search-results");
+function cleanTrack(t) {
+    return {
+        videoId: String(t.videoId || ""),
+        title: String(t.title || "").slice(0, 200),
+        channel: String(t.channel || "").slice(0, 100),
+        thumbnail: YT_THUMB.test(t.thumbnail || "") ? t.thumbnail : "",
+    };
+}
 
-    if (playBtn) playBtn.addEventListener("click", e => {
-        e.stopPropagation();
-        if (!ytPlayer || !ytReady) return;
-        if (ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
-        else ytPlayer.playVideo();
-    });
+function fmtTime(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
 
-    if (nextBtn) nextBtn.addEventListener("click", e => {
-        e.stopPropagation();
-        if (ytQueue.length > 0) { ytQueueIndex = (ytQueueIndex + 1) % ytQueue.length; playYTVideo(ytQueue[ytQueueIndex]); }
-    });
+function setIcon(button, icon) {
+    const i = button.querySelector("i");
+    if (i) i.className = `fas ${icon}`;
+}
 
-    if (prevBtn) prevBtn.addEventListener("click", e => {
-        e.stopPropagation();
-        if (ytQueue.length > 0) { ytQueueIndex = (ytQueueIndex - 1 + ytQueue.length) % ytQueue.length; playYTVideo(ytQueue[ytQueueIndex]); }
-    });
+const Music = {
+    enabled() { return !!(config.music && config.music.show); },
 
-    // Shuffle button
-    const shuffleBtn = document.getElementById("music-shuffle-btn");
-    if (shuffleBtn) shuffleBtn.addEventListener("click", e => {
-        e.stopPropagation();
-        ytShuffle = !ytShuffle;
-        shuffleBtn.classList.toggle("active", ytShuffle);
-        updateUpNext();
-    });
+    init() {
+        ytVolume = Number.isInteger(config.music.volume) ? config.music.volume : 60;
+        const $ = (id) => document.getElementById(id);
+        const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
+        const safely = (fn) => () => { try { fn(); } catch (e) { Music.flash(e.message); } };
+        $("music-play-btn").addEventListener("click", stop(safely(() => Music.toggle())));
+        $("music-next-btn").addEventListener("click", stop(safely(() => Music.next())));
+        $("music-prev-btn").addEventListener("click", stop(safely(() => Music.prev())));
+        $("music-mute-btn").addEventListener("click", stop(safely(() => Music.setMuted(null))));
+        $("music-expand-btn").addEventListener("click", stop(() => FD.openMusicPanel()));
+        const vol = $("music-volume");
+        vol.value = ytVolume;
+        vol.addEventListener("click", (e) => e.stopPropagation());
+        vol.addEventListener("input", (e) => { e.stopPropagation(); Music.setVolume(parseInt(vol.value, 10)); });
+        $("music-shuffle-btn").addEventListener("click", stop(() => { ytShuffle = !ytShuffle; Music.render(); Music.report(); }));
+        $("music-repeat-btn").addEventListener("click", stop(() => { ytRepeat = !ytRepeat; Music.render(); Music.report(); }));
+        Music.setupSearch();
+        Music.applyVisibility();
+        Music.render();
+    },
 
-    // Repeat button
-    const repeatBtn = document.getElementById("music-repeat-btn");
-    if (repeatBtn) repeatBtn.addEventListener("click", e => {
-        e.stopPropagation();
-        ytRepeat = !ytRepeat;
-        repeatBtn.classList.toggle("active", ytRepeat);
-    });
+    applyVisibility() {
+        const on = Music.enabled();
+        document.getElementById("music-widget").style.display = on ? "" : "none";
+        document.getElementById("btn-music").style.display = on ? "" : "none";
+        if (on) FD.ensureYouTube();
+        else if (isYTPlaying()) ytPlayer.pauseVideo();
+    },
 
-    if (searchToggle) searchToggle.addEventListener("click", e => {
-        e.stopPropagation();
-        searchPanel.style.display = searchPanel.style.display === "none" ? "block" : "none";
-    });
+    require() {
+        if (!Music.enabled()) throw new Error("Music is turned off in Settings");
+    },
 
-    // Close search panel
-    const searchClose = document.getElementById("music-search-close");
-    if (searchClose) searchClose.addEventListener("click", e => {
-        e.stopPropagation();
-        searchPanel.style.display = "none";
-        if (searchInput) { searchInput.value = ""; searchResults.innerHTML = ""; }
-    });
+    current() { return ytQueue[ytQueueIndex] || null; },
 
-    if (searchInput) {
-        let debounce = null;
-        searchInput.addEventListener("input", () => {
-            clearTimeout(debounce);
-            debounce = setTimeout(async () => {
-                const q = searchInput.value.trim();
-                if (q.length < 2) { searchResults.innerHTML = ""; return; }
-                const data = await fetchJSON(`/api/youtube/search?q=${encodeURIComponent(q)}`);
-                if (!data || !data.results) return;
-                searchResults.innerHTML = data.results.map(r =>
-                    `<div class="music-result-item" data-vid="${escapeHTML(r.videoId)}" data-title="${escapeHTML(r.title)}" data-channel="${escapeHTML(r.channel)}">
-                        <div class="music-result-art">${/^https:\/\//.test(r.thumbnail || "") ? `<img src="${escapeHTML(r.thumbnail)}" alt="" style="width:40px;height:40px;border-radius:6px;object-fit:cover;">` : "🎵"}</div>
-                        <div class="music-result-info"><div class="music-result-title">${escapeHTML(r.title)}</div><div class="music-result-artist">${escapeHTML(r.channel)}</div></div>
-                    </div>`
-                ).join("");
-                searchResults.querySelectorAll(".music-result-item").forEach(item => {
-                    item.addEventListener("click", () => {
-                        ytQueue = data.results;
-                        ytQueueIndex = data.results.findIndex(r => r.videoId === item.dataset.vid);
-                        playYTVideo({ videoId: item.dataset.vid, title: item.dataset.title, channel: item.dataset.channel });
-                        searchInput.value = "";
-                        searchResults.innerHTML = "";
-                        searchPanel.style.display = "none";
-                    });
-                });
-            }, 400);
+    playItem(item) {
+        if (!ytPlayer || !ytReady) {
+            ytPending = item;
+            FD.ensureYouTube();
+            Music.render();
+            Music.report();
+            return;
+        }
+        ytError = null;
+        ytPlayer.loadVideoById(item.videoId);
+        Music.render();
+        Music.report();
+    },
+
+    play(args) {
+        Music.require();
+        const first = cleanTrack(args);
+        const queue = (Array.isArray(args.queue) && args.queue.length ? args.queue : [args]).map(cleanTrack);
+        let idx = queue.findIndex((q) => q.videoId === first.videoId);
+        if (idx < 0) { queue.unshift(first); idx = 0; }
+        ytQueue = queue.slice(0, 25);
+        ytQueueIndex = Math.min(idx, ytQueue.length - 1);
+        Music.playItem(ytQueue[ytQueueIndex]);
+        Music.renderQueue();
+    },
+
+    playIndex(index) {
+        Music.require();
+        if (!ytQueue[index]) throw new Error("There is no song at that position");
+        ytQueueIndex = index;
+        Music.playItem(ytQueue[index]);
+        Music.renderQueue();
+    },
+
+    step(dir) {
+        Music.require();
+        if (!ytQueue.length) throw new Error("Nothing is queued");
+        if (ytShuffle && dir > 0 && ytQueue.length > 1) {
+            let n = Math.floor(Math.random() * ytQueue.length);
+            if (n === ytQueueIndex) n = (n + 1) % ytQueue.length;
+            ytQueueIndex = n;
+        } else {
+            ytQueueIndex = (ytQueueIndex + dir + ytQueue.length) % ytQueue.length;
+        }
+        Music.playItem(ytQueue[ytQueueIndex]);
+        Music.renderQueue();
+    },
+
+    next() { Music.step(1); },
+
+    prev() {
+        Music.require();
+        if (ytPlayer && ytReady && ytPlayer.getCurrentTime() > 5 && Music.current()) { ytPlayer.seekTo(0, true); return; }
+        Music.step(-1);
+    },
+
+    toggle() {
+        Music.require();
+        if (!Music.current()) throw new Error("Nothing is playing");
+        if (!ytPlayer || !ytReady) throw new Error("Music is still loading");
+        if (isYTPlaying()) ytPlayer.pauseVideo(); else ytPlayer.playVideo();
+    },
+
+    pause() {
+        Music.require();
+        if (!ytPlayer || !ytReady) throw new Error("Music is still loading");
+        ytPlayer.pauseVideo();
+    },
+
+    resume() {
+        Music.require();
+        if (!ytPlayer || !ytReady || !Music.current()) throw new Error("Nothing is playing");
+        ytPlayer.playVideo();
+    },
+
+    setMuted(muted) {
+        Music.require();
+        ytMuted = muted === null || muted === undefined ? !ytMuted : !!muted;
+        if (ytPlayer && ytReady) { if (ytMuted) ytPlayer.mute(); else ytPlayer.unMute(); }
+        Music.render();
+        Music.report();
+    },
+
+    setVolume(level) {
+        Music.require();
+        ytVolume = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));
+        if (ytPlayer && ytReady) {
+            ytPlayer.setVolume(ytVolume);
+            if (ytMuted && ytVolume > 0) { ytMuted = false; ytPlayer.unMute(); }
+        }
+        Music.render();
+        Music.report();
+    },
+
+    state() {
+        const ready = !!(ytPlayer && ytReady);
+        return {
+            ready, playing: isYTPlaying(), muted: ytMuted, volume: ytVolume,
+            index: Music.current() ? ytQueueIndex : -1,
+            position: ready ? Math.min(86400, Math.max(0, ytPlayer.getCurrentTime() || 0)) : 0,
+            duration: ready ? Math.min(86400, Math.max(0, ytPlayer.getDuration() || 0)) : 0,
+            current: Music.current(), queue: ytQueue, shuffle: ytShuffle, repeat: ytRepeat,
+            error: ytError || (ytPending ? "Loading the music player…" : null),
+        };
+    },
+
+    _reportTimer: null,
+    report() {
+        clearTimeout(Music._reportTimer);
+        Music._reportTimer = setTimeout(() => {
+            fetch("/api/display/music", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Music.state()) })
+                .catch(() => { /* the phone shows the last report until the backend is back */ });
+        }, 150);
+    },
+
+    flash(message) {
+        const el = document.getElementById("music-artist-display");
+        if (!el) return;
+        const keep = el.textContent;
+        el.textContent = message;
+        setTimeout(() => { if (el.textContent === message) el.textContent = keep; Music.render(); }, 4000);
+    },
+
+    render() {
+        const cur = Music.current();
+        const $ = (id) => document.getElementById(id);
+        $("music-title-display").textContent = cur ? (cur.title || "Playing") : "Nothing playing";
+        $("music-artist-display").textContent = ytError || (cur ? (cur.channel || "YouTube Music") : "Search from your phone or here");
+        const art = $("music-art-display");
+        const thumb = cur && cur.thumbnail;
+        const img = art.querySelector("img");
+        if (thumb) {
+            if (!img || img.getAttribute("src") !== thumb) {
+                const el = document.createElement("img");
+                el.alt = "";
+                el.src = thumb;
+                art.replaceChildren(el);
+            }
+        } else if (img || !art.querySelector("i")) {
+            art.innerHTML = '<i class="fas fa-music"></i>';
+        }
+        const playing = isYTPlaying();
+        const play = $("music-play-btn");
+        setIcon(play, playing ? "fa-pause" : "fa-play");
+        play.setAttribute("aria-label", playing ? "Pause" : "Play");
+        const mute = $("music-mute-btn");
+        setIcon(mute, ytMuted ? "fa-volume-xmark" : "fa-volume-high");
+        mute.setAttribute("aria-pressed", String(ytMuted));
+        mute.setAttribute("aria-label", ytMuted ? "Unmute music" : "Mute music");
+        const vol = $("music-volume");
+        if (document.activeElement !== vol) vol.value = ytVolume;
+        $("music-shuffle-btn").setAttribute("aria-pressed", String(ytShuffle));
+        $("music-repeat-btn").setAttribute("aria-pressed", String(ytRepeat));
+        const upNext = $("music-up-next");
+        const next = !ytShuffle && ytQueue.length > 1 ? ytQueue[(ytQueueIndex + 1) % ytQueue.length] : null;
+        if (next) {
+            const label = document.createElement("span");
+            label.className = "up-next-label";
+            label.textContent = "Up next";
+            const title = document.createElement("span");
+            title.className = "up-next-title";
+            title.textContent = next.title;
+            upNext.replaceChildren(label, title);
+            upNext.style.display = "flex";
+        } else {
+            upNext.style.display = "none";
+        }
+        Music.renderProgress();
+        Music.renderQueue();
+    },
+
+    renderProgress() {
+        const bar = document.getElementById("music-progress-bar");
+        const time = document.getElementById("music-time-display");
+        if (!ytPlayer || !ytReady || !Music.current()) { bar.style.width = "0%"; time.textContent = ""; return; }
+        const dur = ytPlayer.getDuration() || 0;
+        const cur = ytPlayer.getCurrentTime() || 0;
+        bar.style.width = dur > 0 ? `${Math.min(100, (cur / dur) * 100)}%` : "0%";
+        time.textContent = dur > 0 ? `${fmtTime(cur)} / ${fmtTime(dur)}` : "";
+    },
+
+    trackButton(item, onClick, extraClass) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = extraClass;
+        const art = document.createElement("span");
+        art.className = "music-result-art";
+        if (item.thumbnail) { const img = document.createElement("img"); img.alt = ""; img.src = item.thumbnail; art.append(img); }
+        else art.innerHTML = '<i class="fas fa-music"></i>';
+        const info = document.createElement("span");
+        info.className = "music-result-info";
+        const t = document.createElement("span");
+        t.className = "music-result-title";
+        t.style.display = "block";
+        t.textContent = item.title;
+        const c = document.createElement("span");
+        c.className = "music-result-artist";
+        c.style.display = "block";
+        c.textContent = item.channel;
+        info.append(t, c);
+        const icon = document.createElement("i");
+        icon.className = "fas fa-play";
+        b.append(art, info, icon);
+        b.addEventListener("click", (e) => { e.stopPropagation(); try { onClick(); } catch (err) { Music.flash(err.message); } });
+        return b;
+    },
+
+    renderQueue() {
+        const list = document.getElementById("music-queue");
+        if (!list) return;
+        if (!ytQueue.length) {
+            const empty = document.createElement("div");
+            empty.className = "music-status";
+            empty.textContent = "Nothing queued yet. Search above or from your phone.";
+            list.replaceChildren(empty);
+            return;
+        }
+        list.replaceChildren(...ytQueue.map((item, i) => {
+            const b = Music.trackButton(item, () => Music.playIndex(i), `music-queue-item${i === ytQueueIndex ? " current" : ""}`);
+            b.dataset.index = String(i);
+            return b;
+        }));
+    },
+
+    setupSearch() {
+        const input = document.getElementById("music-search-input");
+        const results = document.getElementById("music-search-results");
+        const status = document.getElementById("music-search-status");
+        let timer = null;
+        let seq = 0;
+        const run = async () => {
+            const q = input.value.trim();
+            if (q.length < 2) { results.replaceChildren(); status.textContent = ""; return; }
+            const mine = ++seq;
+            status.textContent = "Searching…";
+            let data = null;
+            try {
+                const r = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+                data = await r.json();
+            } catch (e) { data = { results: [], error: "Search is unavailable while offline" }; }
+            if (mine !== seq) return;
+            const items = (data.results || []).map(cleanTrack);
+            status.textContent = data.error || (items.length ? "" : "No results");
+            results.replaceChildren(...items.map((item) => Music.trackButton(item, () => {
+                Music.play({ ...item, queue: items });
+                if (FD.closeKeyboard) FD.closeKeyboard();
+            }, "music-result-item")));
+        };
+        input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 450); });
+        input.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); run(); } });
+        document.getElementById("music-search-clear").addEventListener("click", (e) => {
+            e.stopPropagation();
+            input.value = "";
+            results.replaceChildren();
+            status.textContent = "";
         });
-    }
-}
-
-document.addEventListener("DOMContentLoaded", setupMusicWidget);
+    },
+};
+window.Music = Music;
 
 // ==================== VOICE COMMANDS (GEMINI) ====================
 let voiceRecognition = null;
@@ -1749,19 +1984,19 @@ function executeVoiceAction(result) {
             if (result.query) searchAndPlayMusic(result.query);
             break;
         case "pause_music":
-            if (ytPlayer && ytReady) ytPlayer.pauseVideo();
+            try { Music.pause(); } catch (e) { /* nothing playing */ }
             break;
         case "resume_music":
-            if (ytPlayer && ytReady) ytPlayer.playVideo();
+            try { Music.resume(); } catch (e) { /* nothing playing */ }
             break;
         case "next_song":
-            if (ytQueue.length > 0) { ytQueueIndex = (ytQueueIndex + 1) % ytQueue.length; playYTVideo(ytQueue[ytQueueIndex]); }
+            try { Music.next(); } catch (e) { /* nothing queued */ }
             break;
         case "volume_up":
-            if (ytPlayer && ytReady) ytPlayer.setVolume(Math.min(ytPlayer.getVolume() + 20, 100));
+            try { Music.setVolume(ytVolume + 20); } catch (e) { /* music off */ }
             break;
         case "volume_down":
-            if (ytPlayer && ytReady) ytPlayer.setVolume(Math.max(ytPlayer.getVolume() - 20, 0));
+            try { Music.setVolume(ytVolume - 20); } catch (e) { /* music off */ }
             break;
         case "show_calendar":
             document.getElementById("btn-calendar").click();

@@ -115,8 +115,10 @@ def test_phone_touch_targets_and_text_size(open_page):
     page, _ = _phone(open_page)
     small_targets = page.eval_on_selector_all(
         "button, a.button, select, input:not([type=hidden]):not([type=range])",
-        "els => els.filter(e => e.offsetParent).map(e => e.getBoundingClientRect()).filter(r => r.height < 44 || r.width < 44).length")
+        "els => els.filter(e => e.offsetParent).map(e => (e.closest('label') || e).getBoundingClientRect())"
+        ".filter(r => r.height < 44 || r.width < 44).length")  # a control inside a label is hit through the whole label
     tiny_text = page.eval_on_selector_all(
         "body *", "els => els.filter(e => e.offsetParent && e.childNodes.length && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))"
+                  ".filter(e => !e.closest('[aria-hidden=\"true\"]'))"  # decorative theme thumbnails
                   ".filter(e => parseFloat(getComputedStyle(e).fontSize) < 13).length")
     assert small_targets == 0 and tiny_text == 0
