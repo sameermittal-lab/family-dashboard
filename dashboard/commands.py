@@ -15,7 +15,7 @@ import time
 
 from flask import Blueprint, jsonify, request
 
-from . import bus, health, photos, supervisor_link
+from . import bus, config_schema, config_store, health, photos, supervisor_link
 
 log = logging.getLogger("dashboard")
 bp = Blueprint("commands", __name__)
@@ -24,6 +24,8 @@ MAX_AGE_S = 120
 MAX_WAIT_S = 25
 MAX_WAITERS = 4
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_THUMB = re.compile(r"^https://i\.ytimg\.com/[A-Za-z0-9_./-]{1,200}$")
+MAX_QUEUE = 25
 
 _cond = threading.Condition()
 _queue = collections.deque(maxlen=200)
@@ -50,13 +52,40 @@ def _panel(args):
     return {"panel": panel}
 
 
-def _play(args):
-    vid, title = args.get("videoId"), args.get("title", "")
+def _track(item, label="track"):
+    if not isinstance(item, dict):
+        raise InvalidArgs(f"{label} must be an object")
+    vid = item.get("videoId")
     if not isinstance(vid, str) or not _VIDEO_ID.match(vid):
         raise InvalidArgs("videoId must be an 11-character YouTube id")
-    if not isinstance(title, str) or len(title) > 200:
-        raise InvalidArgs("title must be text up to 200 characters")
-    return {"videoId": vid, "title": title}
+    out = {"videoId": vid}
+    for key, limit in (("title", 200), ("channel", 100)):
+        value = item.get(key, "")
+        if not isinstance(value, str) or len(value) > limit:
+            raise InvalidArgs(f"{key} must be text up to {limit} characters")
+        out[key] = value
+    thumb = item.get("thumbnail", "")
+    if not isinstance(thumb, str) or (thumb and not _THUMB.match(thumb)):
+        raise InvalidArgs("thumbnail must be an i.ytimg.com https URL")
+    out["thumbnail"] = thumb
+    return out
+
+
+def _play(args):
+    out = _track(args)
+    queue = args.get("queue")
+    if queue is not None:
+        if not isinstance(queue, list) or not 1 <= len(queue) <= MAX_QUEUE:
+            raise InvalidArgs(f"queue must be a list of 1-{MAX_QUEUE} tracks")
+        out["queue"] = [_track(q, "queue item") for q in queue]
+    return out
+
+
+def _index(args):
+    index = args.get("index")
+    if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < MAX_QUEUE:
+        raise InvalidArgs(f"index must be 0-{MAX_QUEUE - 1}")
+    return {"index": index}
 
 
 def _onboarding(args):
@@ -89,13 +118,14 @@ DISPLAY_ACTIONS = {
     "next_photo": _no_args, "prev_photo": _no_args, "pause_slideshow": _no_args, "resume_slideshow": _no_args,
     "show_panel": _panel, "close_panels": _no_args, "play_music": _play, "pause_music": _no_args,
     "resume_music": _no_args, "next_song": _no_args, "prev_song": _no_args, "show_onboarding": _onboarding,
+    "music_toggle": _no_args, "music_mute": _muted, "music_volume": _level, "music_play_index": _index,
     "reload_display": _no_args,
 }
 INTERNAL_DISPLAY = {"apply_config", "notes_changed", "photos_changed"}
 SERVER_VALIDATORS = {
     "volume_set": _level, "volume_mute": _muted, "screen_off": _no_args, "screen_on": _no_args, "photos_scan": _full,
     "voice_reset": _no_args, "restart_backend": _no_args, "restart_browser": _no_args, "update_check": _no_args,
-    "update_apply": _no_args, "rollback": _no_args,
+    "update_apply": _no_args, "rollback": _no_args, "layout_reset": _no_args,
 }
 
 
@@ -147,7 +177,13 @@ def _supervisor(action):
     return run
 
 
+def _layout_reset(args):
+    config_store.update(config_schema.RECOMMENDED_LAYOUT, reason="layout-reset")
+    return {"layout": "recommended"}
+
+
 register_server_action("photos_scan", _server_photos_scan)
+register_server_action("layout_reset", _layout_reset)
 for _a in supervisor_link.SUPERVISOR_ACTIONS:
     register_server_action(_a, _supervisor(_a))
 
@@ -265,7 +301,66 @@ def ack():
     return jsonify({"ok": True})
 
 
+# ---------------------------------------------------------------- music state
+# The wall reports what its YouTube player is doing; the phone polls it to show the
+# same now-playing card. Kept in memory only: track titles are never logged or stored.
+_music_lock = threading.Lock()
+_music = {"state": None, "at": None}
+
+
+def _clean_music_state(data):
+    if not isinstance(data, dict):
+        raise InvalidArgs("body must be a JSON object")
+    out = {}
+    for key in ("ready", "playing", "muted", "shuffle", "repeat"):
+        value = data.get(key, False)
+        if not isinstance(value, bool):
+            raise InvalidArgs(f"{key} must be true or false")
+        out[key] = value
+    for key, lo, hi in (("volume", 0, 100), ("index", -1, MAX_QUEUE - 1)):
+        value = data.get(key, lo)
+        if not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi:
+            raise InvalidArgs(f"{key} must be {lo}-{hi}")
+        out[key] = value
+    for key in ("position", "duration"):
+        value = data.get(key, 0)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 86400:
+            raise InvalidArgs(f"{key} must be 0-86400 seconds")
+        out[key] = round(float(value), 1)
+    error = data.get("error")
+    if error is not None and (not isinstance(error, str) or len(error) > 200):
+        raise InvalidArgs("error must be text up to 200 characters")
+    out["error"] = error
+    current = data.get("current")
+    out["current"] = _track(current, "current") if current else None
+    queue = data.get("queue", [])
+    if not isinstance(queue, list) or len(queue) > MAX_QUEUE:
+        raise InvalidArgs(f"queue must be a list of up to {MAX_QUEUE} tracks")
+    out["queue"] = [_track(q, "queue item") for q in queue]
+    return out
+
+
+@bp.post("/api/display/music")
+def post_music_state():
+    try:
+        state = _clean_music_state(request.get_json(silent=True))
+    except InvalidArgs as e:
+        return jsonify({"ok": False, "error": "invalid_args", "detail": str(e)}), 400
+    with _music_lock:
+        _music.update(state=state, at=time.time())
+    return jsonify({"ok": True})
+
+
+@bp.get("/api/display/music")
+def get_music_state():
+    with _music_lock:
+        state, at = _music["state"], _music["at"]
+    return jsonify({"ok": True, "state": state, "age_s": None if at is None else round(time.time() - at, 1)})
+
+
 def reset_for_tests():
+    with _music_lock:
+        _music.update(state=None, at=None)
     with _cond:
         _queue.clear()
         _status.clear()

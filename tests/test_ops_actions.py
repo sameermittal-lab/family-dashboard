@@ -122,3 +122,48 @@ def test_voice_is_optional_and_never_logs_text(client, unsafe_headers, caplog):
         r = client.post("/api/voice", data=json.dumps({"text": "remind me about the surprise party"}), headers=unsafe_headers)
     assert r.status_code == 200 and "Gemini API key" in r.get_json()["error"]
     assert "surprise" not in " ".join(rec.getMessage() for rec in caplog.records)
+
+
+TRACK = {"videoId": "dQw4w9WgXcQ", "title": "Song", "channel": "Artist", "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg"}
+
+
+def test_play_music_with_queue_and_music_actions(client, unsafe_headers):
+    queue = [TRACK, dict(TRACK, videoId="aaaaaaaaaaa", title="Two")]
+    r = _act(client, unsafe_headers, "play_music", dict(TRACK, queue=queue))
+    assert r.status_code == 200
+    for name, body in (("music_toggle", {}), ("music_mute", {"muted": True}), ("music_volume", {"level": 35}), ("music_play_index", {"index": 1})):
+        assert _act(client, unsafe_headers, name, body).status_code == 200, name
+    cmds = _poll(client)["commands"]
+    assert cmds[0]["args"]["queue"][1]["title"] == "Two"
+    assert [c["name"] for c in cmds] == ["play_music", "music_toggle", "music_mute", "music_volume", "music_play_index"]
+
+
+@pytest.mark.parametrize("name,body", [
+    ("play_music", dict(TRACK, thumbnail="https://evil.example/x.png")), ("play_music", dict(TRACK, queue=[])),
+    ("play_music", dict(TRACK, queue=[TRACK] * 26)), ("play_music", dict(TRACK, queue=[{"videoId": "bad"}])),
+    ("play_music", dict(TRACK, channel="x" * 101)), ("music_volume", {"level": -1}), ("music_play_index", {"index": 25}),
+    ("music_mute", {"muted": 1}),
+])
+def test_music_action_validation(client, unsafe_headers, name, body):
+    assert _act(client, unsafe_headers, name, body).status_code == 400
+
+
+def test_music_state_roundtrip_and_validation(client, unsafe_headers):
+    assert client.get("/api/display/music").get_json()["state"] is None
+    state = {"ready": True, "playing": True, "muted": False, "volume": 40, "index": 0, "position": 12.5, "duration": 200,
+             "current": TRACK, "queue": [TRACK], "shuffle": False, "repeat": False, "error": None}
+    assert client.post("/api/display/music", data=json.dumps(state), headers=unsafe_headers).status_code == 200
+    got = client.get("/api/display/music").get_json()
+    assert got["state"]["current"]["title"] == "Song" and got["state"]["volume"] == 40 and got["age_s"] < 5
+    for bad in ({**state, "volume": 101}, {**state, "current": {"videoId": "x"}}, {**state, "queue": [TRACK] * 26},
+                {**state, "playing": "yes"}, {**state, "position": -3}):
+        assert client.post("/api/display/music", data=json.dumps(bad), headers=unsafe_headers).status_code == 400
+    assert client.post("/api/display/music", data=json.dumps(state), headers={"Content-Type": "application/json"}).status_code == 403
+
+
+def test_music_titles_are_not_logged(client, unsafe_headers, caplog):
+    import logging
+    with caplog.at_level(logging.DEBUG, logger="dashboard"):
+        _act(client, unsafe_headers, "play_music", dict(TRACK, title="Secret Lullaby"))
+        client.post("/api/display/music", data=json.dumps({"current": dict(TRACK, title="Secret Lullaby")}), headers=unsafe_headers)
+    assert "Secret Lullaby" not in " ".join(r.getMessage() for r in caplog.records)
