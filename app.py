@@ -18,8 +18,8 @@ import requests
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
-from dashboard import (config_store, feeds, gcal, health, lookup, notes, paths, photos, redact,
-                       secrets_store, security, settings_api, telemetry)
+from dashboard import (commands, config_store, diagnostics, feeds, gcal, health, lookup, notes, onboarding, paths,
+                       photos, redact, secrets_store, security, settings_api, telemetry)
 from dashboard.atomic import atomic_write_bytes
 from dashboard.version import CONFIG_SCHEMA_VERSION, __version__
 
@@ -62,15 +62,9 @@ sys.excepthook = _crash_handler
 threading.excepthook = _thread_crash_handler
 
 # ==================== APP WIRING ====================
-_remote_seen = {"at": None}
-
-
-def _mark_remote():
-    _remote_seen["at"] = time.time()
-
-
-security.init_app(app, extra_hosts=lambda: config_store.load().get("remote", {}).get("allowedHosts", []), on_remote_request=_mark_remote)
-for _bp in (health.bp, settings_api.bp, photos.bp, feeds.bp, gcal.bp, notes.bp, lookup.bp):
+security.init_app(app, extra_hosts=lambda: config_store.load().get("remote", {}).get("allowedHosts", []),
+                  on_remote_request=onboarding.mark_remote)
+for _bp in (health.bp, settings_api.bp, photos.bp, feeds.bp, gcal.bp, notes.bp, lookup.bp, commands.bp, diagnostics.bp, onboarding.bp):
     app.register_blueprint(_bp)
 
 
@@ -312,7 +306,9 @@ def _platform_guard(fn):
 
 @app.route("/api/volume", methods=["GET"])
 def get_volume():
-    return _platform_guard(volume_state)
+    if sys.platform != "win32":
+        return jsonify({"ok": True, "supported": False})
+    return _platform_guard(lambda: dict(volume_state(), supported=True))
 
 
 @app.route("/api/volume", methods=["POST"])
@@ -336,6 +332,20 @@ def screen_off():
 @app.route("/api/screen/on", methods=["POST"])
 def screen_on():
     return _platform_guard(lambda: screen_power(True))
+
+
+commands.register_server_action("volume_set", lambda a: set_volume_level(a["level"]))
+commands.register_server_action("volume_mute", lambda a: set_mute(a["muted"]))
+commands.register_server_action("screen_off", lambda a: screen_power(False))
+commands.register_server_action("screen_on", lambda a: screen_power(True))
+commands.register_server_action("voice_reset", lambda a: _clear_voice_history())
+
+
+def _clear_voice_history():
+    with _voice_lock:
+        voice_history.clear()
+    log.info("VOICE history reset")
+    return {}
 
 
 # ==================== MAIN ====================
@@ -399,11 +409,10 @@ def main():
 
 
 def _reset_state_for_tests():
-    for mod in (config_store, secrets_store, photos, feeds, gcal, health):
+    for mod in (config_store, secrets_store, photos, feeds, gcal, health, commands, onboarding):
         mod.reset_for_tests()
     telemetry.reset()
     redact.clear_secrets()
-    _remote_seen["at"] = None
     with _voice_lock:
         voice_history.clear()
 

@@ -380,12 +380,7 @@
         <div id="yt-player"></div>
     </div>
     <script src="https://www.youtube.com/iframe_api"></script>
-    <script src="/static/app.js"></script>
-    <script>
-    // Ensure YT callback is globally accessible and retries if API loaded before app.js
-    if (typeof onYouTubeIframeAPIReady === 'function' && typeof YT !== 'undefined' && YT.Player) {
-        onYouTubeIframeAPIReady();
-    }
-    </script>
+    <script src="/static/app.js?v={{ asset_version }}"></script>
+    <script src="/static/wall-channel.js?v={{ asset_version }}"></script>
 </body>
 </html>
