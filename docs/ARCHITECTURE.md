@@ -23,8 +23,31 @@ Task Scheduler "FamilyDashboard Supervisor" (at sign-in + every 5 min) ──> s
   `supervisor_link`, plus shared `paths`, `atomic`, `bus`, `telemetry`,
   `redact`, `version`.
 - **Wall page** (`templates/index.html`): `static/wall-core.js` (recovery,
-  offline content, scaling, overlays), `static/app.js` (slideshow and widgets),
-  `static/wall-channel.js` (command channel + heartbeat).
+  offline content, scaling, themes), `static/app.js` (slideshow, widgets and
+  the `Music` player), `static/wall-channel.js` (command channel + heartbeat),
+  `static/wall.css` (the combined layout and cards).
+- **Themes**: `dashboard/themes.py` is the only source. Each theme gives a
+  canvas, text and accent colour and a light or dark treatment; the module
+  derives the rest (muted text, glass, border, accent ink, shade) by raising
+  the glass opacity until text reaches 4.5:1 over a worst-case photo (white
+  behind dark glass, black behind light glass). It writes `static/themes.json`,
+  which the wall and the phone both read; a test fails if the two differ.
+  The wall sets the tokens as CSS variables on `<html>`. *Automatic* measures
+  each photo's brightness on a tiny canvas and picks Museum Black or Nordic Fog.
+- **Combined layout**: the overlay layer is three columns (left, center,
+  right), each with top, center and bottom regions (`region-tl` ...
+  `region-br`). A widget's position setting names its region and the wall moves
+  the card's element there; cards in a region stack instead of overlapping.
+  Density is `html[data-density]` and plain CSS rules. The browser tests check
+  that no two cards overlap at 1366x768, 1920x1080, and 4K both at 200%
+  Windows scaling and at 100%.
+- **Music**: the wall owns playback (YouTube IFrame API, loaded only while
+  `music.show` is on). Phone controls are display actions (`play_music`,
+  `music_toggle`, `next_song`, `prev_song`, `music_mute`, `music_volume`,
+  `music_play_index`). The wall posts its player state (track, queue of at most
+  25, volume, mute, progress) to `POST /api/display/music` on every change and
+  every 5 s while playing; the phone reads `GET /api/display/music`. The state
+  is kept in memory only and never logged.
 - **Phone page** (`templates/remote.html`, `static/mobile/*.js`): ES modules;
   the settings form is generated from `/api/config/schema`.
 - **Supervisor** (`windows/*.ps1`, Windows PowerShell 5.1): see
@@ -129,9 +152,23 @@ changed).
   file in `config-backups\` (newest 10) and writes atomically (temp file, fsync,
   rename, retried if Windows briefly locks the file). `config.last-good.json` is
   the newest file that parsed and validated.
+- Schema v3 (2.1) adds `display.theme` (a theme id or `auto`),
+  `display.density` (`all`, `essentials`, `photos`) and widget switches
+  (`calendar.showWidget`, `calendar.widgetPosition`, `calendar.widgetEvents`,
+  `notes.showOverlay`, `commute.show`, `music.volume`). The first v3 start
+  copies the file to `config-backups\config.pre-v3.json`, maps the old
+  `display.overlayTheme` (`auto` → Automatic, `dark` → Museum Black, `light` →
+  Ink & Paper; the old field stays in the file), and moves weather (`bl`) and
+  pinned notes (`cr`) to the combined layout only while they are still at those
+  old default positions. A v1 file goes straight to v3 and keeps only
+  `config.pre-v2.json`, which already has the original.
 - Rolling back to v1 code: stop the dashboard, copy
   `config-backups\config.pre-v2.json` over `config.json` (it has your keys), then
-  start the old version.
+  start the old version. Rolling back to 2.0 needs no file change: 2.0 reads a
+  v3 file and ignores the new fields (a save from 2.0 marks it v2 again, and
+  2.1 later fills in only what is missing; the first `config.pre-v3.json` is
+  never overwritten). To also restore the 2.0 positions, copy
+  `config.pre-v3.json` over `config.json`.
 
 ## Files under the install folder
 

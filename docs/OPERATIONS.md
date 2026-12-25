@@ -112,6 +112,10 @@ what was excluded. Send it with a description of the problem.
 | One photo never shows | – | it is damaged or larger than 210 megapixels / 400 MB; it is skipped |
 | Calendar stops updating | phone › System › Services shows `calendar` failing with `RefreshError` | the Google token was revoked (password change, long inactivity): Settings › Calendar › Disconnect, then Connect again |
 | Music silent | YouTube key set? internet up? | music needs the internet; the wall shows "Music is unavailable while offline" |
+| Phone says "Music is turned off in Settings" | phone › Control › Music | tap *Turn on music*; while music is off the wall loads nothing from YouTube |
+| Phone music card is stale or says "The wall has not reported yet." | is the wall page open? | the wall reports on every change and every 5 s while playing; phone › System › Restart browser |
+| Cards are in odd places or one is missing | phone › Control › Wall display | check the density (*Photos only* hides every card but the clock) and the widget switches; *Use the recommended layout* resets every position |
+| Text on a card is hard to read | phone › Control › Theme | try *Automatic* or a theme with the opposite light/dark treatment; each theme is contrast-checked over white and black photos |
 | Volume buttons say "only on the Windows kiosk" | – | expected when testing on Mac/Linux |
 | Update refused | phone › System last result | local edits on the PC (`git status`), no git, or no upstream branch |
 | Dashboard does not start after a reboot | is anyone signed in? | sign in (Windows Hello / PIN). See INSTALL-WINDOWS.md |

@@ -24,6 +24,12 @@ and screen controls answer "Windows only" on other systems. Set
 | PowerShell: parse, PS 5.1 syntax, PSScriptAnalyzer, module, update/rollback on real git repos, contract against the real backend | `FD_TEST_PYTHON=.venv/bin/python pwsh -NoProfile -Command "Invoke-Pester -Path tests/windows"` | PowerShell 7, Pester 5, PSScriptAnalyzer, git |
 | Supervisor end to end (crash, hang, request, stop) | runs only on Windows (`tests/windows/Supervisor.Integration.Tests.ps1`) | Windows, `.venv` from `install.ps1` |
 
+Browser tests never reach YouTube or the weather, news and traffic services.
+`tests/browser/fake_youtube.js` stands in for the YouTube IFrame API (with a
+real clock, so progress, pause, mute and volume behave) and
+`tests/browser/fixtures.py` routes search and widget data to fixed answers.
+Pass them to a page with `open_page(..., setup=...)`.
+
 Tests are offline: `tests/support/netguard.py` blocks non-loopback sockets in
 the test process and, through `sitecustomize.py`, in servers the browser tests
 start. Browser tests also abort every non-local request and fail on console
@@ -33,6 +39,20 @@ Host notes for this repo's Linux dev box: Playwright's bundled Node needs
 `libatomic`; if it is missing, set `PLAYWRIGHT_NODEJS_PATH=$(command -v node)`.
 PowerShell 7 can run from an extracted tarball with
 `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`.
+
+## Themes
+
+Edit the `BASE` list in `dashboard/themes.py` (id, name, mood, light or dark,
+canvas, text, accent), then regenerate the file the browsers read:
+
+```bash
+.venv/bin/python -m dashboard.themes      # writes static/themes.json
+```
+
+`tests/test_themes.py` fails if `static/themes.json` is out of date, if a theme
+is missing a token, or if any text, muted text or accent falls below its
+contrast floor. The browser tests apply every theme to a wall with every widget
+showing.
 
 ## CI
 

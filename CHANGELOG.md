@@ -2,6 +2,54 @@
 
 All notable changes to Family Dashboard. Newest entries at the top.
 
+## 2.1.0 (2026-12-25, branch `feature/windows-kiosk-hardening`)
+
+One ambient photo canvas, themes and a compact music player, all controlled
+from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
+
+### Themes
+- 21 themes plus Automatic, generated from one source (`dashboard/themes.py` ->
+  `static/themes.json`). Each theme's muted text, glass, border and accent are
+  derived so text keeps 4.5:1 contrast over a worst-case photo. Automatic picks
+  light or dark glass for each photo.
+- Phone theme picker with a preview card per theme; tapping one previews it on
+  the wall at once and saves it. The wall shows no theme controls.
+
+### Combined layout
+- One photo canvas: photos stay full screen with compact cards in three
+  stacked columns (clock top left; weather, a short hourly forecast and traffic
+  top right; upcoming events bottom left; pinned notes and
+  music bottom right; news along the bottom). Cards stack instead of
+  overlapping; tested at 1366x768, 1920x1080 and 4K at 100% and 200% scaling.
+- Density from the phone: All widgets, Essentials or Photos only, plus a switch
+  per widget and *Use the recommended layout*. Positions stay configurable.
+- New calendar card on the wall (up to 6 events). Clock and note colours left
+  at the default white now follow the theme.
+- The on-screen keyboard shows its emoji row only for notes.
+
+### Music
+- Compact player on the wall and the phone: previous, play/pause, next, mute,
+  volume, search, artwork, track, artist, progress and up next (queue of at
+  most 25). Wall search uses the on-screen keyboard; phone search uses the
+  phone's keyboard.
+- The wall reports its player state to the phone (`/api/display/music`, in
+  memory only). With music turned off nothing from YouTube loads and a play
+  request fails with "Music is turned off in Settings".
+
+### Settings and migration
+- Schema v3: `display.theme`, `display.density`, `calendar.showWidget`,
+  `calendar.widgetPosition`, `calendar.widgetEvents`, `notes.showOverlay`,
+  `commute.show`, `music.volume`. Migration keeps
+  `config-backups/config.pre-v3.json`, maps the old overlay theme and moves only
+  positions still at the old defaults.
+
+### Tests and docs
+- Theme tests for every theme (tokens, contrast, JSON in sync), browser tests
+  for overlap at every size, density and visibility from the phone, every theme
+  on a full wall, the theme picker, wall search with the on-screen keyboard,
+  and phone commands driving the wall player (offline fake YouTube API).
+- README, MOBILE, OPERATIONS, ARCHITECTURE, DEVELOPMENT and agent notes updated.
+
 ## 2.0.0 (2026-12-25, branch `feature/windows-kiosk-hardening`)
 
 Hardened for an unattended, keyboardless wall PC. Upgrade notes are in the

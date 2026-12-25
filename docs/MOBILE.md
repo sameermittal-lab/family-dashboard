@@ -39,10 +39,35 @@ some of them, use Tailscale's access controls (ACLs).
 ## What the phone can do
 
 **Control**: previous / pause / play / next photo; show weather, calendar or
-notes on the wall; close panels; screen on / off; system volume and mute; music
-search and playback (YouTube key needed). Every button reports whether the
-wall confirmed it ("Done on the wall", "The wall could not do that", or "The
-wall did not confirm").
+notes on the wall; close panels; screen on / off; system volume and mute. Every
+button reports whether the wall confirmed it ("Done on the wall", "The wall
+could not do that", or "The wall did not confirm").
+
+**Wall display** (on the Control tab):
+
+- *All widgets*, *Essentials* (clock, weather, traffic and the news ticker) or
+  *Photos only* (just the clock). The wall changes as soon as you tap.
+- *Theme* opens the theme picker: Automatic plus 21 themes (Museum Black,
+  Warm Linen, Nordic Fog, Forest Glass, Midnight Blue, Slate Copper, Desert
+  Dusk, Coastal Stone, Olive Studio, Graphite Mono, Burgundy Room, Deep Teal,
+  Soft Lavender, Ink & Paper, Amber Cinema, Alpine Frost, Espresso, Terracotta,
+  Pearl Sage, Night Bloom, Cloud Blue). Tapping a card previews it on the wall
+  straight away and saves it; there is no Save button to forget. Automatic
+  picks light or dark glass for each photo.
+- *Show or hide widgets*: one switch each for clock, weather, traffic,
+  calendar, pinned notes, music, the news ticker and the stocks ticker.
+- *Use the recommended layout* puts every card back in its combined-layout
+  spot (clock top left, weather and traffic top right, calendar bottom left,
+  notes and music bottom right, news along the bottom). Positions for each
+  widget stay editable in Settings.
+
+**Music** (on the Control tab; search needs a YouTube key; when music is off
+the card shows *Turn on music* instead and the wall loads nothing from YouTube):
+what is playing on the wall with artwork and progress, previous, play/pause,
+next, mute, volume, search with the phone's own keyboard, and *Up next*. Tap a
+search result or a queued song to play it on the wall. The wall plays the
+sound; the phone is the remote. On the wall itself, the search button on the
+music card opens a panel that uses the on-screen keyboard.
 
 **Notes**: post, pin to the wall, unpin, delete.
 

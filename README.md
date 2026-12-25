@@ -8,10 +8,23 @@ your phone.
 
 ## Highlights
 
-- **Ambient wall display** with face-aware cropping, portrait pairing,
-  HEIC/RAW/video, and type sized for reading across a room. Scales from
-  1366x768 to 4K at any Windows display scaling. Fonts and icons are bundled,
-  so it works with no internet.
+- **One ambient photo canvas**: full-screen photos with compact glass cards on
+  top: clock and date top left, weather, a short forecast and traffic top
+  right, upcoming events bottom left, pinned notes and a compact YouTube Music
+  player bottom right, news along the bottom. Face-aware cropping, portrait
+  pairing, HEIC/RAW/video, type sized for reading across a room. Scales from
+  1366x768 to 4K at any Windows display scaling without cards overlapping.
+  Fonts and icons are bundled, so it works with no internet.
+- **21 display themes plus Automatic** (Museum Black, Warm Linen, Nordic Fog,
+  Forest Glass, Midnight Blue and more), each checked for readable contrast
+  over any photo. Pick one on the phone and the wall previews it at once.
+  Automatic chooses light or dark glass for each photo.
+- **Widget density** from the phone: *All widgets*, *Essentials* (clock,
+  weather, traffic and news) or *Photos only* (just the clock), plus a switch
+  per widget and a one-tap recommended layout.
+- **Compact music player** on the wall and the phone: previous, play/pause,
+  next, mute, volume, search, artwork, progress and up next. Search on the wall
+  uses the on-screen keyboard. With music turned off nothing from YouTube loads.
 - **Unattended on Windows**: a PowerShell supervisor started by Task Scheduler
   restarts the backend on crashes *and* hangs, relaunches the kiosk browser if
   it is closed or freezes, backs off instead of looping, logs every recovery,
@@ -67,6 +80,16 @@ If you ran the v1 `configure-kiosk.bat`, run `configure-kiosk.bat
 -RestoreLockDefaults` as administrator to undo its lock-screen and password
 policy changes.
 
+### From 2.0 to 2.1
+
+Update from the phone (System › Update now) or run `setup.bat` again. The first
+start copies `config.json` to `config-backups\config.pre-v3.json` and adds the
+theme, density and widget switches. The old *Auto / Dark / Light* overlay theme
+becomes *Automatic*, *Museum Black* or *Ink & Paper*. Weather and pinned notes
+move to the combined layout only if they were still at the old default spots;
+positions you chose are kept. To get the recommended layout later, tap *Use the
+recommended layout* on the phone.
+
 ## API keys (all optional)
 
 | Feature | Key | Free tier |
@@ -82,9 +105,9 @@ policy changes.
 ```
 app.py                    entry point; wires dashboard/ modules, voice, volume, screen
 dashboard/                one module per concern (config, secrets, security, photos, feeds,
-                          calendar/OAuth, notes, commands, health, diagnostics, onboarding)
-templates/, static/       wall page (app.js, wall-core.js, wall-channel.js, styles.css),
-                          phone page (static/mobile/), bundled fonts/icons (static/vendor/)
+                          calendar/OAuth, notes, commands, health, diagnostics, onboarding, themes)
+templates/, static/       wall page (app.js, wall-core.js, wall-channel.js, wall.css, styles.css,
+                          themes.json), phone page (static/mobile/), bundled fonts/icons (static/vendor/)
 windows/                  installer, supervisor, uninstaller, safe kiosk tuning, offline page
 setup.bat, start.bat, configure-kiosk.bat, uninstall.bat   double-click wrappers
 tests/                    pytest, Playwright (tests/browser), Pester (tests/windows)

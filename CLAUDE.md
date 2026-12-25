@@ -40,12 +40,14 @@ dashboard/photos.py     scan, bounded decode, display-sized cache, /api/photos, 
 dashboard/feeds.py      weather, news, stocks, commute with timeouts and last-known data
 dashboard/gcal.py       Calendar + OAuth (state, PKCE, phone paste-back)
 dashboard/notes.py      notes.json with one lock across read-modify-write
-dashboard/commands.py   /api/actions/*, wall long-poll channel, acks
+dashboard/commands.py   /api/actions/*, wall long-poll channel, acks, /api/display/music (in-memory player state)
+dashboard/themes.py     the 21 themes + Automatic; derives contrast-safe tokens; writes static/themes.json
 dashboard/health.py     /health/live, /health/ready, display heartbeat
 dashboard/diagnostics.py, onboarding.py, supervisor_link.py, lookup.py, settings_api.py
 dashboard/atomic.py, bus.py, telemetry.py, redact.py, version.py   shared primitives
-templates/index.html    wall; static/wall-core.js (FD.*), app.js, wall-channel.js, styles.css
-templates/remote.html   phone; static/mobile/{api,settings,main}.js, remote.css
+templates/index.html    wall; static/wall-core.js (FD.*, themes), app.js (widgets, Music), wall-channel.js,
+                        wall.css (combined layout, cards), styles.css (panels, keyboard)
+templates/remote.html   phone; static/mobile/{api,settings,main,display,music}.js, remote.css
 static/vendor/          bundled fonts + Font Awesome (licences in LICENSES.md)
 windows/                FamilyDashboard.psm1 (+ .Update.psm1), install/supervisor/uninstall/configure-kiosk .ps1, offline.html
 tests/                  pytest; tests/browser (Playwright); tests/windows (Pester); tests/support (netguard, fakes)
@@ -79,6 +81,19 @@ backups/v1-pre-voice/   old code snapshot, not used, excluded from lint
 - **Actions**: a new phone control is a validator in `commands.py`
   (`DISPLAY_ACTIONS` for the wall, `SERVER_VALIDATORS` + a registered handler
   for the server) and, for display actions, a handler in `static/wall-channel.js`.
+- **Themes**: change `dashboard/themes.py` only, then run
+  `python -m dashboard.themes`; never hand-edit `static/themes.json` or add
+  theme colours to CSS. Wall CSS uses the `--fd-*` variables. A clock or note
+  colour of `#ffffff` (the default) means "follow the theme".
+- **Wall layout**: widgets live in `.region` elements (`region-tl` ...
+  `region-br`, three columns); `applyPosition()` moves a widget's element into
+  the region its position names. Never position a card with absolute pixels;
+  stack it in a region. Density is `html[data-density]` + CSS.
+  `tests/browser/test_layout.py` checks overlap at every wall size.
+- **Music**: the wall's `Music` object in `app.js` owns playback and reports
+  state with `Music.report()`; the phone sends display actions and reads
+  `/api/display/music`. Load nothing from YouTube unless `music.show` is on.
+- **Wall text fields** that need the on-screen keyboard carry `data-vkb`.
 - **PowerShell**: Windows PowerShell 5.1 syntax only (no `??`, ternary, `&&`;
   `PSUseCompatibleSyntax` checks it), ASCII-only files, CRLF via
   `.gitattributes`. Pass `[NullString]::Value`, not `$null`, to .NET string
