@@ -77,7 +77,7 @@ def start_server(home, config_overrides=None, port=None):
         if proc.poll() is not None:
             raise RuntimeError(f"server exited early: {(home / 'server-stdout.log').read_text()[-2000:]}")
         try:
-            status = urllib.request.urlopen(server.url + "/", timeout=2).status  # noqa: S310
+            status, _ = server.get("/health/ready", timeout=2)
             if status == 200:
                 return server
         except Exception:  # noqa: BLE001 (polling until the server is up)

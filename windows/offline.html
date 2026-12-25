@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Family Dashboard - starting</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101418; color: #e8ecef; font-family: "Segoe UI", system-ui, sans-serif; }
+  main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.2vmin; }
+  h1 { font-weight: 300; font-size: 4.2vmin; margin: 0; letter-spacing: .02em; }
+  p { font-size: 2.2vmin; margin: 0; opacity: .7; }
+  .dot { width: 1.4vmin; height: 1.4vmin; border-radius: 50%; background: #8fb3c9; animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="dot" aria-hidden="true"></div>
+  <h1>Starting the dashboard</h1>
+  <p id="detail">Waiting for the dashboard service. This page retries on its own.</p>
+</main>
+<script>
+  // Shown by the supervisor when the backend is not ready yet. Retries until the
+  // service answers, then loads the dashboard. Only a loopback target is accepted.
+  (function () {
+    var target = new URLSearchParams(location.search).get("target") || "http://127.0.0.1:5000/";
+    if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+\/$/.test(target)) { target = "http://127.0.0.1:5000/"; }
+    var delay = 2000, tries = 0;
+    function attempt() {
+      tries++;
+      fetch(target + "health/live", { mode: "no-cors", cache: "no-store" })
+        .then(function () { location.replace(target); })
+        .catch(function () {
+          if (tries > 15) { document.getElementById("detail").textContent = "Still waiting for the dashboard service. Check the phone diagnostics page or logs\\watchdog.log."; }
+          delay = Math.min(delay * 1.5, 15000);
+          setTimeout(attempt, delay);
+        });
+    }
+    attempt();
+  })();
+</script>
+</body>
+</html>

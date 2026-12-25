@@ -26,6 +26,16 @@ jobs:
         run: bandit -c pyproject.toml -r app.py dashboard
       - name: Unit and API tests
         run: python -m pytest -m "not browser"
+      - name: PowerShell static, unit and contract tests (pwsh on Linux)
+        shell: pwsh
+        run: |
+          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $env:FD_TEST_PYTHON = (Get-Command python).Source
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'tests/windows'
+          $c.Run.Exit = $true
+          Invoke-Pester -Configuration $c
       - name: Install Chromium for Playwright
         run: python -m playwright install --with-deps chromium
       - name: Browser tests (wall + phone)

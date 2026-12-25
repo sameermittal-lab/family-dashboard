@@ -1,13 +1,24 @@
 @echo off
-echo Starting Family Dashboard...
-
-:: Launch Chrome after a short delay
-start "" cmd /c "timeout /t 4 /nobreak > nul && start chrome --kiosk --app=http://localhost:5000"
-
-:: Auto-restart loop — if app.py crashes, wait 3 seconds and restart
+rem Family Dashboard - MANUAL FALLBACK only.
+rem Normal operation is the "FamilyDashboard Supervisor" scheduled task
+rem (setup.bat). Use this when that task is broken: it runs the backend in this
+rem window, restarts it up to 20 times, and opens the browser once.
+setlocal
+cd /d "%~dp0"
+set PY=.venv\Scripts\python.exe
+if not exist "%PY%" set PY=python
+set DASHBOARD_HOME=%~dp0
+if "%DASHBOARD_HOME:~-1%"=="\" set DASHBOARD_HOME=%DASHBOARD_HOME:~0,-1%
+start "" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Start-Sleep 8; Import-Module '%~dp0windows\FamilyDashboard.psm1'; $b = Find-FdBrowser; if ($b) { Start-Process $b.Path -ArgumentList (Get-FdBrowserArguments -Kind $b.Kind -ProfileDir '%~dp0run\browser-profile' -Url 'http://127.0.0.1:5000/') }"
+set /a N=0
 :loop
-echo [%date% %time%] Starting server...
-python app.py
-echo [%date% %time%] Server exited! Restarting in 3 seconds...
-timeout /t 3 /nobreak > nul
+echo [%date% %time%] Starting backend (attempt %N%)...
+"%PY%" app.py
+set /a N+=1
+if %N% geq 20 goto giveup
+echo [%date% %time%] Backend exited. Restarting in 10 seconds (Ctrl+C to stop)...
+timeout /t 10 /nobreak >nul
 goto loop
+:giveup
+echo Backend failed 20 times. See logs\app.log and logs\backend-console.err.log.
+pause

@@ -22,11 +22,12 @@ try:
 except ImportError:
     pass
 
-from dashboard import paths
+from dashboard import health, paths
 from dashboard.atomic import atomic_write_bytes
 from dashboard.version import __version__, CONFIG_SCHEMA_VERSION
 
 app = Flask(__name__)
+app.register_blueprint(health.bp)
 
 BASE_DIR = paths.HOME
 CONFIG_PATH = paths.CONFIG_PATH
@@ -1456,9 +1457,12 @@ def start_background():
     load_cached_manifest()
     threading.Thread(target=auto_scan_loop, name="auto-scan", daemon=True).start()
     threading.Thread(target=news_refresh_loop, name="news-refresh", daemon=True).start()
+    health.watch_threads("auto-scan", "news-refresh")
+    health.set_check("background", "ok")
 
 def main():
     cfg = load_config()
+    health.set_check("config", "ok")
     log.info(f"CONFIG loaded — weather: {cfg['weather']['source']}, voice: {'enabled' if cfg.get('voice', {}).get('enabled') else 'disabled'}")
     start_background()
     if cfg["photos"]["path"]:

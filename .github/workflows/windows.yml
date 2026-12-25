@@ -1,0 +1,77 @@
+name: windows
+
+# The real Windows path: installer, venv + hash-locked deps, scheduled task,
+# supervisor crash/hang recovery, and the Python test suite on Windows.
+# Prepared on a branch that has not been pushed; it has not run yet.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Module imports under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          Import-Module .\windows\FamilyDashboard.psm1 -DisableNameChecking
+          Import-Module .\windows\FamilyDashboard.Update.psm1 -DisableNameChecking
+          if ((Get-FdBackoffSeconds -Failures 3) -ne 8) { throw 'backoff' }
+          $b = Find-FdBrowser
+          if (-not $b) { throw 'no browser found' }
+          Write-Host "browser: $($b.Kind)"
+          $py = Find-FdPython
+          if (-not $py) { throw 'no python found' }
+          Write-Host "python: $($py.Version)"
+
+      - name: Install (venv + hash-locked deps, no task yet)
+        shell: powershell
+        run: .\windows\install.ps1 -NoTask -NoStart -NonInteractive
+
+      - name: Pester + PSScriptAnalyzer (static, unit, update, contract, supervisor integration)
+        shell: pwsh
+        run: |
+          Install-Module Pester -MinimumVersion 5.5 -Force -SkipPublisherCheck -Scope CurrentUser
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $env:FD_TEST_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
+          $c = New-PesterConfiguration
+          $c.Run.Path = 'tests/windows'
+          $c.Run.Exit = $true
+          $c.Output.Verbosity = 'Detailed'
+          Invoke-Pester -Configuration $c
+
+      - name: Python tests on Windows
+        shell: pwsh
+        run: |
+          .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+          .\.venv\Scripts\python.exe -m pytest -m "not browser"
+
+      - name: Scheduled task registration and removal
+        shell: powershell
+        run: |
+          .\windows\install.ps1 -NoStart -NonInteractive
+          $t = Get-ScheduledTask -TaskName 'FamilyDashboard Supervisor'
+          if ($t.Principal.LogonType -ne 'Interactive') { throw 'task must run in the interactive session' }
+          if ($t.Principal.RunLevel -ne 'Limited') { throw 'task must not run elevated' }
+          if (@($t.Triggers).Count -ne 2) { throw 'expected logon + repeat triggers' }
+          .\windows\uninstall.ps1
+          if (Get-ScheduledTask -TaskName 'FamilyDashboard Supervisor' -ErrorAction SilentlyContinue) { throw 'task not removed' }
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-logs
+          path: logs
+          if-no-files-found: ignore
