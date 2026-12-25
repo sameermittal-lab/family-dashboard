@@ -22,25 +22,28 @@ try:
 except ImportError:
     pass
 
+from dashboard import paths
+from dashboard.atomic import atomic_write_bytes
+from dashboard.version import __version__, CONFIG_SCHEMA_VERSION
+
 app = Flask(__name__)
 
-BASE_DIR = Path(__file__).parent
-CONFIG_PATH = BASE_DIR / "config.json"
-NOTES_PATH = BASE_DIR / "notes.json"
-CACHE_DIR = BASE_DIR / "cache"
-CACHE_DIR.mkdir(exist_ok=True)
+BASE_DIR = paths.HOME
+CONFIG_PATH = paths.CONFIG_PATH
+NOTES_PATH = paths.NOTES_PATH
+CACHE_DIR = paths.CACHE_DIR
+paths.ensure_dirs()
 
 # Persistent secret key — survives restart so sessions stay valid
-_SECRET_KEY_PATH = BASE_DIR / ".secret_key"
+_SECRET_KEY_PATH = paths.SECRET_KEY_PATH
 if _SECRET_KEY_PATH.exists():
     app.secret_key = _SECRET_KEY_PATH.read_bytes()
 else:
     app.secret_key = os.urandom(32)
-    _SECRET_KEY_PATH.write_bytes(app.secret_key)
+    atomic_write_bytes(_SECRET_KEY_PATH, app.secret_key, mode=0o600)
 
 # ==================== LOGGING ====================
-LOG_DIR = BASE_DIR / "logs"
-LOG_DIR.mkdir(exist_ok=True)
+LOG_DIR = paths.LOG_DIR
 
 log = logging.getLogger("dashboard")
 log.setLevel(logging.DEBUG)
@@ -369,9 +372,6 @@ def auto_scan_loop():
             log.error(f"AUTO_SCAN loop error (will retry in 60s): {e}")
             time.sleep(60)
 
-# Load cache on startup, then start auto-scan
-load_cached_manifest()
-threading.Thread(target=auto_scan_loop, daemon=True).start()
 
 # ==================== WEATHER ====================
 weather_cache = {"data": None, "lastFetch": 0}
@@ -541,12 +541,11 @@ def news_refresh_loop():
             log.error(f"NEWS refresh loop error (will retry in 60s): {e}")
             time.sleep(60)
 
-threading.Thread(target=news_refresh_loop, daemon=True).start()
 
 # ==================== GOOGLE CALENDAR ====================
 SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
-CREDENTIALS_FILE = BASE_DIR / "credentials.json"
-TOKEN_FILE = BASE_DIR / "token.json"
+CREDENTIALS_FILE = paths.CREDENTIALS_FILE
+TOKEN_FILE = paths.TOKEN_FILE
 
 def get_calendar_service():
     """Get authenticated Google Calendar service."""
@@ -626,6 +625,20 @@ def fetch_commute(origin, destination, api_key):
     return None
 
 # ==================== ROUTES ====================
+def _compute_asset_version():
+    digest = hashlib.sha256(__version__.encode())
+    for f in sorted(paths.STATIC_DIR.rglob("*")):
+        if f.is_file():
+            st = f.stat()
+            digest.update(f"{f.relative_to(paths.STATIC_DIR)}:{st.st_size}:{st.st_mtime_ns}".encode())
+    return digest.hexdigest()[:12]
+
+_ASSET_VERSION = _compute_asset_version()
+
+@app.context_processor
+def _inject_asset_version():
+    return {"asset_version": _ASSET_VERSION, "app_version": __version__}
+
 @app.route("/")
 def index():
     return render_template("index.html")
@@ -1413,19 +1426,54 @@ def screen_on():
         return jsonify({"ok": False, "error": str(e)})
 
 # ==================== MAIN ====================
-if __name__ == "__main__":
-    # Initial scan on startup
+_LOOPBACK_HOSTS = {"127.0.0.1", "::1", "localhost"}
+_background_started = False
+
+def resolve_bind(env=None):
+    """Loopback-only bind. Remote access goes through Tailscale Serve, never a LAN bind."""
+    env = os.environ if env is None else env
+    host = (env.get("DASHBOARD_HOST") or "127.0.0.1").strip()
+    if host not in _LOOPBACK_HOSTS:
+        log.error(f"SERVER refusing non-loopback DASHBOARD_HOST={host!r}; binding 127.0.0.1 (use Tailscale Serve for phone access)")
+        host = "127.0.0.1"
+    if host == "localhost":
+        host = "127.0.0.1"
+    try:
+        port = int(env.get("DASHBOARD_PORT") or 5000)
+        if not 1 <= port <= 65535:
+            raise ValueError(port)
+    except ValueError:
+        log.error("SERVER invalid DASHBOARD_PORT; using 5000")
+        port = 5000
+    return host, port
+
+def start_background():
+    """Start long-lived background threads. Called once from main(), never at import."""
+    global _background_started
+    if _background_started:
+        return
+    _background_started = True
+    load_cached_manifest()
+    threading.Thread(target=auto_scan_loop, name="auto-scan", daemon=True).start()
+    threading.Thread(target=news_refresh_loop, name="news-refresh", daemon=True).start()
+
+def main():
     cfg = load_config()
-    log.info(f"CONFIG loaded — photos path: '{cfg['photos']['path']}', weather: {cfg['weather']['source']}, voice: {'enabled' if cfg.get('voice', {}).get('enabled') else 'disabled'}")
+    log.info(f"CONFIG loaded — weather: {cfg['weather']['source']}, voice: {'enabled' if cfg.get('voice', {}).get('enabled') else 'disabled'}")
+    start_background()
     if cfg["photos"]["path"]:
         log.info("PHOTOS starting initial scan thread")
         start_scan_thread()
-    
+
     os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"  # Allow HTTP for localhost OAuth
-    log.info("SERVER starting on http://0.0.0.0:5000 (waitress, 8 threads)")
+    host, port = resolve_bind()
+    log.info(f"SERVER starting on http://{host}:{port} (waitress, 16 threads)")
     try:
         from waitress import serve
-        serve(app, host="0.0.0.0", port=5000, threads=8)
+        serve(app, host=host, port=port, threads=16)
     except ImportError:
         log.warning("SERVER waitress not installed, falling back to Flask dev server")
-        app.run(host="0.0.0.0", port=5000, debug=False)
+        app.run(host=host, port=port, debug=False)
+
+if __name__ == "__main__":
+    main()

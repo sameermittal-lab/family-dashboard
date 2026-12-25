@@ -3,19 +3,31 @@ token.json
 credentials.json
 oauth_state.json
 .secret_key
+secrets.local.json
 
 # User data
 notes.json
 
+# Config contains user settings — use config.example.json as template
+config.json
+config-backups/
+config.corrupt-*.json
+config.json.*.tmp
+.config.json.*.tmp
+
 # Runtime
 cache/
 logs/
+run/
+.venv/
 __pycache__/
 *.pyc
+
+# Test and tool output
+artifacts/
+.pytest_cache/
+.ruff_cache/
 
 # OS
 .DS_Store
 Thumbs.db
-
-# Config contains API keys — use config.example.json as template
-config.json

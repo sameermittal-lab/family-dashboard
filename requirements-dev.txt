@@ -1,0 +1,7 @@
+# Test and static-analysis tools (not installed on the kiosk).
+-r requirements.txt
+pytest==9.2.0
+playwright==1.66.1
+ruff==0.17.8
+bandit==1.9.4
+uv==0.14.0

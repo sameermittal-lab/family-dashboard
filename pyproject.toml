@@ -1,0 +1,27 @@
+[project]
+name = "family-dashboard"
+version = "2.0.0"
+description = "Wall-mounted family photo dashboard for a Windows kiosk"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "browser: Playwright browser tests (need `python -m playwright install chromium`)",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 160
+extend-exclude = ["backups", ".venv", "artifacts"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle errors, bugbear, bandit-equivalent and blind-except rules.
+select = ["E4", "E7", "E9", "F", "B", "S", "BLE"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S104", "S105", "S106", "S108", "S310", "S603", "S607", "B011"]
+
+[tool.bandit]
+exclude_dirs = ["backups", ".venv", "tests", "artifacts"]
