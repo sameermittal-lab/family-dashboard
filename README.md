@@ -1,131 +1,94 @@
 # Family Dashboard
 
-A wall-mounted photo frame and family hub — photos, weather, calendar, news, music, notes, voice assistant, and commute times in one beautiful display.
+A wall-mounted photo frame and family hub for a Windows PC: photo slideshow,
+clock, weather, calendar, news and stock tickers, commute times, family notes,
+music and an optional voice assistant. After a one-time install the wall needs
+no keyboard: it starts by itself, recovers by itself, and everything is set from
+your phone.
 
-![Python](https://img.shields.io/badge/Python-3.10+-blue) ![Flask](https://img.shields.io/badge/Flask-3.0+-green) ![License](https://img.shields.io/badge/License-MIT-yellow)
+## Highlights
 
-## Features
+- **Ambient wall display** with face-aware cropping, portrait pairing,
+  HEIC/RAW/video, and type sized for reading across a room. Scales from
+  1366x768 to 4K at any Windows display scaling. Fonts and icons are bundled,
+  so it works with no internet.
+- **Unattended on Windows**: a PowerShell supervisor started by Task Scheduler
+  restarts the backend on crashes *and* hangs, relaunches the kiosk browser if
+  it is closed or freezes, backs off instead of looping, logs every recovery,
+  and reports repeated trouble to the Windows Event Log.
+- **Phone remote** for every control and every setting, including API keys
+  (write-only), Google Calendar sign-in, the photo folder, the display schedule,
+  diagnostics, restarts, update and rollback. Buttons confirm when the wall
+  actually did what you asked.
+- **Private by default**: the server listens on `127.0.0.1` only. Phones reach
+  it through Tailscale Serve. API keys live in Windows Credential Manager, never
+  in the browser. Logs and the support bundle are redacted.
+- **Resilient**: last-known content when the internet, the NAS or Google is
+  down; validated settings with backups and automatic recovery from a corrupt
+  file; huge or damaged photos are skipped.
 
-- **Photo Slideshow** — NAS/local photos with face-centered cropping, portrait pairing, HEIC/RAW/video support, configurable transitions
-- **Clock & Date** — Customizable font, size, color, position, 12/24h format
-- **Weather** — Open-Meteo (free, no API key) or OpenWeatherMap, hourly/daily/weekly views
-- **News Ticker** — RSS feeds with content-aware scroll speed, configurable font and size
-- **Stock Ticker** — Separate RSS-based stock news ticker
-- **Google Calendar** — OAuth integration with agenda, week, and month views
-- **YouTube Music** — Search and play music via YouTube Data API
-- **Voice Assistant** — Gemini-powered, controls the entire dashboard via natural language
-- **Family Notes** — Add, pin (multiple), and display notes on the slideshow overlay
-- **Commute Times** — Google Maps Directions API with schedule-based display
-- **Remote Control** — Phone-friendly web UI at `/remote`
-- **Virtual Keyboard** — Touch-friendly on-screen keyboard for kiosk use
-- **Display Controls** — Auto-hide, burn-in protection, screen scheduling, overlay themes
+## Get started
 
-## Quick Start
+| I want to… | Read |
+|---|---|
+| Install on the wall PC (one time) | [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md) |
+| Use my phone as the remote | [docs/MOBILE.md](docs/MOBILE.md) |
+| Know what happens day to day, update, read logs, troubleshoot, remove | [docs/OPERATIONS.md](docs/OPERATIONS.md) |
+| Understand the design and security model | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Run tests or change the code | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 
-### Prerequisites
+Short version for Windows: install Python 3.12 and Chrome, clone this repository
+to `C:\FamilyDashboard`, double-click `setup.bat`. For phone access install
+Tailscale on the PC and the phone, then run `setup.bat -ConfigureTailscale` and
+scan the QR code on the wall.
 
-- Python 3.10+
-- Chrome browser (for kiosk mode)
-
-### Install
+Try it on any computer:
 
 ```bash
-cd family-dashboard
-pip install -r requirements.txt
-cp config.example.json config.json
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python app.py      # wall: http://127.0.0.1:5000   phone UI: http://127.0.0.1:5000/remote
 ```
 
-### Run
+## Upgrading from v1
 
-```bash
-python app.py
-```
+Run `setup.bat` again. Your `config.json` is kept; the first start copies it to
+`config-backups\config.pre-v2.json`, moves API keys into Windows Credential
+Manager and adds the new settings. The old Startup-folder launcher is moved
+aside. Two things change on purpose:
 
-Open http://localhost:5000 in your browser. For kiosk mode:
+- The phone remote is no longer on `http://<pc-ip>:5000/remote`: the LAN port
+  is closed. Set up Tailscale ([docs/MOBILE.md](docs/MOBILE.md)).
+- Settings moved to the phone. The wall's gear button opens the same phone
+  interface in a side panel.
 
-```bash
-chrome --kiosk --app=http://localhost:5000
-```
+If you ran the v1 `configure-kiosk.bat`, run `configure-kiosk.bat
+-RestoreLockDefaults` as administrator to undo its lock-screen and password
+policy changes.
 
-Or on Windows, double-click `start.bat` (auto-restarts on crash).
+## API keys (all optional)
 
-### Remote Control
+| Feature | Key | Free tier |
+|---|---|---|
+| Weather | none (Open-Meteo) or OpenWeatherMap key | Open-Meteo is free |
+| Google Calendar | OAuth client from Google Cloud Console | free |
+| Commute and address suggestions | Google Maps API key | monthly free credit |
+| Music | YouTube Data API v3 key | 10,000 units/day |
+| Voice assistant | Gemini API key | free tier |
 
-From your phone, open `http://<YOUR-PC-IP>:5000/remote`
-
-## Configuration
-
-All settings are managed through the in-app Settings panel (click the gear icon). Configuration is stored in `config.json`.
-
-Copy `config.example.json` to `config.json` to get started with defaults.
-
-### API Keys (all optional)
-
-| Service | Key | Free Tier |
-|---------|-----|-----------|
-| Weather | None needed | Open-Meteo is free, no key required |
-| Google Calendar | OAuth credentials | Free (Google Cloud Console) |
-| Commute | Google Maps API key | $200/month free credit |
-| YouTube Music | YouTube Data API key | 10,000 units/day free |
-| Voice Assistant | Gemini API key | Free tier at aistudio.google.com |
-
-### Google Calendar Setup
-
-1. Create a project in [Google Cloud Console](https://console.cloud.google.com)
-2. Enable the Google Calendar API
-3. Create OAuth 2.0 credentials (Web application type)
-4. Add `http://localhost:5000/oauth/callback` as an authorized redirect URI
-5. Download the credentials JSON and save as `credentials.json` in the app folder
-6. In the dashboard, go to Settings → Google Calendar → Connect
-
-## Architecture
+## Repository layout
 
 ```
-family-dashboard/
-├── app.py                 # Flask backend served by waitress (8 threads)
-├── config.json            # User configuration (gitignored)
-├── config.example.json    # Template configuration
-├── credentials.json       # Google OAuth client (gitignored)
-├── token.json             # Google OAuth refresh token (gitignored)
-├── .secret_key            # Persisted Flask session key (gitignored)
-├── notes.json             # Family notes (gitignored)
-├── requirements.txt       # Python dependencies
-├── start.bat              # Windows launcher with auto-restart
-├── setup.bat              # One-time Windows setup (deps + auto-start)
-├── CLAUDE.md              # Onboarding notes for AI coding agents
-├── CHANGELOG.md           # User-facing change history
-├── static/
-│   ├── app.js             # Frontend application (~2.5k lines)
-│   └── styles.css         # UI styles (frosted glass theme)
-├── templates/
-│   ├── index.html         # Main dashboard
-│   └── remote.html        # Phone remote control
-├── docs/
-│   └── documentation.html # User-facing HTML documentation
-├── cache/                 # Photo manifest + transcoded HEIC/RAW jpegs
-└── logs/                  # Rotating log files (5 MB × 3)
+app.py                    entry point; wires dashboard/ modules, voice, volume, screen
+dashboard/                one module per concern (config, secrets, security, photos, feeds,
+                          calendar/OAuth, notes, commands, health, diagnostics, onboarding)
+templates/, static/       wall page (app.js, wall-core.js, wall-channel.js, styles.css),
+                          phone page (static/mobile/), bundled fonts/icons (static/vendor/)
+windows/                  installer, supervisor, uninstaller, safe kiosk tuning, offline page
+setup.bat, start.bat, configure-kiosk.bat, uninstall.bat   double-click wrappers
+tests/                    pytest, Playwright (tests/browser), Pester (tests/windows)
+docs/                     user and maintainer documentation
 ```
-
-**Server**: production runs under [waitress](https://docs.pylonsproject.org/projects/waitress/) — a pure-Python WSGI server that handles concurrent requests, recovers cleanly from socket errors, and works identically on Windows/Mac/Linux. Falls back to the Flask dev server if waitress is not installed.
-
-**Background threads**:
-- Photo scanner — incremental rescan based on `photos.scanInterval`
-- News refresher — keeps the RSS cache warm regardless of frontend polling
-
-**Concurrency safety**: shared state (`photo_manifest`, `voice_history`, `notes.json`) is guarded by per-resource locks. Background-thread crashes are caught by `threading.excepthook` and logged at CRITICAL.
-
-For agent / contributor onboarding details — locks, conventions, gotchas — see `CLAUDE.md`.
-
-## Logging
-
-Logs are written to `logs/dashboard.log` with automatic rotation (5 MB, 3 backups). Covers all subsystems: photos, weather, news, calendar, voice, notes, volume, and startup.
-
-## Kiosk Setup (Windows)
-
-Run `setup.bat` to install dependencies and create a Windows startup shortcut. The dashboard will auto-launch on boot in Chrome kiosk mode.
-
-`configure-kiosk.bat` provides additional kiosk hardening options.
 
 ## License
 
-MIT
+MIT. Bundled fonts and icons keep their own licences (`static/vendor/LICENSES.md`).

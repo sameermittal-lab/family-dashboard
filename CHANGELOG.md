@@ -2,6 +2,80 @@
 
 All notable changes to Family Dashboard. Newest entries at the top.
 
+## 2.0.0 (2026-12-25, branch `feature/windows-kiosk-hardening`)
+
+Hardened for an unattended, keyboardless wall PC. Upgrade notes are in the
+README ("Upgrading from v1").
+
+### Windows reliability
+- PowerShell installer (`setup.bat` -> `windows/install.ps1`): isolated `.venv`,
+  hash-checked `requirements.lock`, Python and Chrome/Edge discovery, per-user
+  non-elevated scheduled task at sign-in plus a 5-minute repeat. Replaces the
+  Startup-folder launcher that bypassed every restart loop (moved aside, not
+  deleted).
+- Supervisor (`windows/supervisor.ps1`): restarts the backend on exit, on hang
+  (3 failed `/health/live` polls) and when not ready in 120 s, with backoff
+  2-300 s; supervises the kiosk browser separately and relaunches it when killed
+  or when the wall stops sending heartbeats; offline start page; Event Log
+  warning on repeated recovery; `run/supervisor.json` status.
+- Phone-triggered update (fast-forward only, health-gated, automatic rollback,
+  bad-version guard) and one-step rollback.
+- `configure-kiosk.bat` no longer disables the lock screen or sign-in after
+  sleep; `-RestoreLockDefaults` removes what v1 set. `start.bat` is a bounded
+  manual fallback; `uninstall.bat` removes autostart and keeps all user data.
+
+### Phone remote and command path
+- Direct, validated actions (`/api/actions/<name>`) replace the Gemini-mediated
+  remote; the wall receives display commands over a long-poll channel and
+  acknowledges them, so the phone shows whether the wall did it.
+- Every setting is on the phone (form generated from the server schema),
+  including write-only API keys, the photo folder browser, Google Calendar
+  sign-in (with a paste-back for Desktop OAuth clients), screen schedule,
+  diagnostics, logs, support bundle, restarts, update and rollback.
+- QR onboarding card on the wall for the private Tailscale address. The wall's
+  settings button opens the phone UI in a side panel; the old wall settings
+  panel is gone.
+
+### Security and data
+- Loopback-only bind; phone access through Tailscale Serve. Host allowlist,
+  CSRF header/Origin/Fetch-Metadata checks, JSON-only bodies, 1 MB limit, CSP
+  and security headers. Errors no longer leak exception text.
+- API keys moved from `config.json` to Windows Credential Manager (0600 file
+  fallback) and are never sent to a browser. OAuth gained `state`, expiry and
+  timeouts.
+- Config validated on save, migrated v1 -> v2 with `config-backups/config.pre-v2.json`,
+  backups of every save (newest 10), last-good copy, automatic recovery from a
+  corrupt file. Notes and config read-modify-write hold their locks.
+- Image work bounded: decompression-bomb guard back on (210 MP), 400 MB file
+  cap, two decode slots, display-sized cached copies.
+- External text escaped everywhere (RSS, stocks, calendar, notes, YouTube,
+  commute); feeds fetched with timeouts and a size cap; last-known data when a
+  service fails.
+
+### Wall display
+- Fonts and icons bundled; no CDN; YouTube loads only for music.
+- Bootstrap retries, saved settings when the backend is down, a reconnecting
+  pill, photos held during outages, automatic reload after recovery.
+- Scales from 1366x768 to 4K at any Windows DPI; larger type for viewing
+  distance; touch reveals controls; empty state; screen schedule across
+  midnight with a screen wake lock. Larger defaults for new installs (existing
+  configs keep their values).
+- Fixed a stray `}` after `#pinned-note` in `styles.css`.
+
+### Logs, diagnostics, tests, docs
+- `logs/app.log`, `logs/watchdog.log`, `logs/installer.log`, rotated and
+  redacted (keys, tokens, e-mails, paths); startup line with version, schema and
+  boot id; `EXT` latency/error lines; no note, calendar, voice or photo content.
+- `/api/diagnostics`, redacted log tails and a support bundle.
+- pytest (config, secrets, perimeter, OAuth, notes, photos, feeds, actions,
+  diagnostics), Playwright wall and phone tests with screenshots, Pester static,
+  unit, update and contract tests on Linux pwsh, a Windows-only supervisor
+  integration test, and CI workflows for Ubuntu and Windows (prepared; not run
+  because the branch has not been pushed).
+- New docs: INSTALL-WINDOWS, MOBILE, OPERATIONS, ARCHITECTURE, DEVELOPMENT.
+  `docs/documentation.html` (a drifted copy of the README) now points to them.
+- Dependencies pinned; added `keyring` and `segno`.
+
 ## 2026-05-23
 
 ### Server hardening (`1afdac8`)

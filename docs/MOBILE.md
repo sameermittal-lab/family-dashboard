@@ -1,0 +1,93 @@
+# Phone access with Tailscale
+
+The dashboard listens only on `127.0.0.1` (the PC itself). Nothing on your
+home network, and nothing on the internet, can reach it directly. Your phone
+reaches it through **Tailscale Serve**, which gives the PC a private HTTPS
+address on your tailnet (your own private Tailscale network). Only devices
+signed in to your tailnet can open it; Tailscale handles the sign-in, so the
+dashboard adds no password or token of its own.
+
+Cost: Tailscale's free personal plan is enough.
+
+## One-time setup (about 10 minutes)
+
+1. Create a Tailscale account at <https://tailscale.com> (sign in with the
+   family Google, Microsoft or Apple account).
+2. In the Tailscale admin console › **DNS**, make sure **MagicDNS** is on and
+   **HTTPS certificates** are enabled. Serve needs both.
+3. On the wall PC: install Tailscale for Windows and sign in.
+4. On the wall PC: run `setup.bat -ConfigureTailscale` (or answer **Y** when
+   `setup.bat` asks). It runs `tailscale serve --bg http://127.0.0.1:5000`. The
+   PC is now at `https://<pc-name>.<tailnet>.ts.net`.
+5. On each phone: install the Tailscale app and sign in to the **same** tailnet.
+6. Open the dashboard on the phone: the wall shows a **QR code** in the
+   bottom-left corner until a phone has connected. Point the camera at it. You
+   can also type `https://<pc-name>.<tailnet>.ts.net/remote`. Add it to the home
+   screen for one-tap access.
+
+To show the QR code again later: phone › System › *Show QR code on the wall*,
+or open Settings on the wall itself.
+
+If `tailscale serve` failed: check step 2, then run on the PC
+`tailscale serve --bg http://127.0.0.1:5000` in a terminal and read its message.
+`tailscale serve status` shows the current setup. To stop sharing:
+`tailscale serve --https=443 off`.
+
+Other people in your tailnet can open the dashboard too. To share with only
+some of them, use Tailscale's access controls (ACLs).
+
+## What the phone can do
+
+**Control**: previous / pause / play / next photo; show weather, calendar or
+notes on the wall; close panels; screen on / off; system volume and mute; music
+search and playback (YouTube key needed). Every button reports whether the
+wall confirmed it ("Done on the wall", "The wall could not do that", or "The
+wall did not confirm").
+
+**Notes**: post, pin to the wall, unpin, delete.
+
+**Settings**: every setting, grouped by feature: photo folder
+(with a folder browser and Scan / Full rescan), slideshow, clock, weather,
+calendar, commute, news and stocks feeds, music, pinned-note style, voice,
+display schedule, photo effects, remote-access host names. API keys are
+**write-only**: you can set or remove a key, never read it back.
+
+**System**: health, wall display status, service status with latency and error
+type, restart browser, restart dashboard, check for update, update now, roll
+back, redacted logs, and a downloadable support bundle.
+
+The wall's own Settings button opens this same phone interface in a side panel,
+so a touch-screen wall can be configured without a phone too.
+
+## Google Calendar from the phone
+
+1. In Google Cloud Console: create a project, enable the **Google Calendar API**,
+   configure the OAuth consent screen (External, add yourself as a test user),
+   then create an **OAuth client ID**. Either type works:
+   - **Desktop app** (simplest): no redirect URI to register.
+   - **Web application**: add `https://<pc-name>.<tailnet>.ts.net/oauth/callback`
+     as an authorized redirect URI.
+2. Download the client JSON. On the phone: Settings › Calendar › paste the JSON
+   into the box and tap **Save client** (it is stored on the PC as
+   `credentials.json`, readable only by the dashboard user).
+3. Tap **Connect Google Calendar** and approve read-only access.
+   - Web client: you land back on the phone's Settings page, connected.
+   - Desktop client: Google sends the browser to `http://localhost:5000/...`,
+     which a phone cannot open, so the page fails to load. That is expected:
+     copy the full address from the address bar, paste it into
+     *"Copy that page's full address and paste it here"* and tap **Finish**.
+
+`Disconnect calendar` removes the token (a copy is kept in `config-backups/`).
+
+## Other keys
+
+| Feature | Key | Where to get it |
+|---|---|---|
+| Weather (Open-Meteo) | none | free, default |
+| Weather (OpenWeatherMap) | OpenWeatherMap API key | openweathermap.org |
+| Commute, address suggestions | Google Maps API key (Directions + Places) | Google Cloud Console |
+| Music | YouTube Data API v3 key | Google Cloud Console |
+| Voice (optional) | Gemini API key | aistudio.google.com |
+
+Paste each one into its field under Settings and tap **Save key**. Keys are kept
+in Windows Credential Manager on the PC, not in `config.json`.

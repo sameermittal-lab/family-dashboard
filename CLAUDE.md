@@ -1,231 +1,134 @@
 # Family Dashboard — Agent Onboarding Notes
 
-This file is for AI coding agents (Claude Code, etc.) and any new contributor
-who needs to come up to speed quickly. User-facing docs are in `README.md`
-and `docs/documentation.html`.
+For AI coding agents and new contributors. User docs: `README.md` and `docs/`
+(INSTALL-WINDOWS, MOBILE, OPERATIONS, ARCHITECTURE, DEVELOPMENT).
 
 ## What this is
 
-A Flask app that drives a wall-mounted Windows kiosk: photo slideshow plus
-weather, news, calendar, notes, music, voice assistant, commute. The
-frontend (`static/app.js`) is a single ~2.5k-line vanilla-JS app — no build
-step, no framework. Backend (`app.py`) is one file, ~1.5k lines, also no
-framework beyond Flask.
+A Flask app that drives a wall-mounted Windows kiosk (photo slideshow plus
+weather, news, stocks, calendar, notes, music, optional Gemini voice, commute)
+and a phone remote at `/remote`. Production: Windows 10/11, Chrome (Edge
+fallback) in kiosk mode on `http://127.0.0.1:5000/`, kept alive by
+`windows/supervisor.ps1` from a per-user scheduled task. Phones reach it only
+through Tailscale Serve. No build step, no frontend framework.
 
-Production target: a Windows machine on a home LAN, Chrome in `--kiosk`
-mode pointed at `http://localhost:5000`. The same app also serves a phone
-remote at `/remote`.
-
-## Run it
-
-Local development (Mac/Linux/Windows, has fallbacks for non-Windows):
+## Run and test
 
 ```bash
-pip install -r requirements.txt
-cp config.example.json config.json   # if config.json does not exist
-python app.py
-# open http://localhost:5000
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python app.py                              # 127.0.0.1:5000
+.venv/bin/python -m pytest -m "not browser"          # unit/API (offline)
+.venv/bin/python -m playwright install chromium && .venv/bin/python -m pytest -m browser
+.venv/bin/ruff check . && .venv/bin/bandit -c pyproject.toml -r app.py dashboard
+FD_TEST_PYTHON=.venv/bin/python pwsh -NoProfile -Command "Invoke-Pester -Path tests/windows"
 ```
 
-Windows kiosk: `start.bat` runs `python app.py` in an auto-restart loop and
-opens Chrome in kiosk mode after a 4-second delay. The server runs under
-**waitress** (8 threads); if waitress is missing, it falls back to the
-Flask dev server with a logged warning.
-
-There is no test suite. Verify changes by running the app and exercising
-the affected feature.
+Run the relevant tests before every commit and the full set before finishing.
+Browser tests fail on any console error (CSP violations included) and on any
+non-local request. If Playwright's Node fails with `libatomic`, set
+`PLAYWRIGHT_NODEJS_PATH=$(command -v node)`.
 
 ## Layout
 
 ```
-app.py                    # Flask backend — config, photos, weather, news, calendar,
-                          # commute, voice (Gemini), notes, volume, OAuth, status
-static/app.js             # Frontend — slideshow, panels, voice, settings, remote
-static/styles.css         # Single stylesheet (frosted glass theme)
-templates/index.html      # Main dashboard
-templates/remote.html     # Phone remote control
-config.json               # User config (gitignored)
-config.example.json       # Template — copy to config.json on first run
-credentials.json          # Google OAuth client secret (gitignored)
-token.json                # Google OAuth refresh token (gitignored)
-oauth_state.json          # Transient PKCE state (gitignored)
-.secret_key               # Persisted Flask secret_key (gitignored)
-notes.json                # User notes (gitignored)
-cache/                    # Photo manifest cache + transcoded HEIC/RAW jpegs
-logs/                     # Rotating dashboard.log (5 MB × 3)
-docs/                     # User-facing HTML docs and design mockups
-backups/                  # Manual config snapshots — not used by code
-start.bat                 # Windows launcher (auto-restart loop)
-setup.bat                 # One-time deps install + autostart shortcut
-configure-kiosk.bat       # Optional Windows kiosk hardening
+app.py                  entry: logging, blueprint wiring, errors, voice, status, volume/screen, main()
+dashboard/paths.py      every file location (DASHBOARD_HOME, default = repo dir)
+dashboard/config_store.py, config_schema.py   load/validate/migrate/backup config; schema drives the phone form
+dashboard/secrets_store.py   write-only keys (keyring / 0600 file), Google client in credentials.json
+dashboard/security.py   Host allowlist, CSRF (X-FD-Request + Origin + Sec-Fetch), CSP, headers
+dashboard/photos.py     scan, bounded decode, display-sized cache, /api/photos, /api/photo/<id>
+dashboard/feeds.py      weather, news, stocks, commute with timeouts and last-known data
+dashboard/gcal.py       Calendar + OAuth (state, PKCE, phone paste-back)
+dashboard/notes.py      notes.json with one lock across read-modify-write
+dashboard/commands.py   /api/actions/*, wall long-poll channel, acks
+dashboard/health.py     /health/live, /health/ready, display heartbeat
+dashboard/diagnostics.py, onboarding.py, supervisor_link.py, lookup.py, settings_api.py
+dashboard/atomic.py, bus.py, telemetry.py, redact.py, version.py   shared primitives
+templates/index.html    wall; static/wall-core.js (FD.*), app.js, wall-channel.js, styles.css
+templates/remote.html   phone; static/mobile/{api,settings,main}.js, remote.css
+static/vendor/          bundled fonts + Font Awesome (licences in LICENSES.md)
+windows/                FamilyDashboard.psm1 (+ .Update.psm1), install/supervisor/uninstall/configure-kiosk .ps1, offline.html
+tests/                  pytest; tests/browser (Playwright); tests/windows (Pester); tests/support (netguard, fakes)
+backups/v1-pre-voice/   old code snapshot, not used, excluded from lint
 ```
 
-## Key conventions
+## Conventions
 
-- **One file per concern, not per layer.** `app.py` groups by section
-  (`# ==================== NEWS ====================`). `static/app.js`
-  follows the same pattern. New features go in a new section.
-- **Logging** — module-level `log` (`dashboard` logger) with subsystem
-  prefix in messages: `log.info("PHOTOS scan complete: ...")`,
-  `log.warning("VOICE no Gemini API key ...")`. Stick to that pattern;
-  it's how the kiosk owner greps the log.
-- **No comments unless the why is non-obvious.** Most existing code has
-  no inline comments. Match that.
-- **Atomic writes for any user-state file** (`config.json`, `notes.json`,
-  `photo_manifest.json`). Pattern: write to `path.with_suffix(".tmp")`,
-  then `tmp.replace(path)`.
-- **Errors return JSON with HTTP status code**, never plain text:
-  `return jsonify({"error": ...}), 500`.
-- **`request.get_json(silent=True) or {}`** — never bare `request.json`.
-- **No tests.** Verify by running the app, opening DevTools, watching the log.
+- **One module per concern** under `dashboard/`, with its Flask blueprint. New
+  backend features get a module; keep `app.py` as wiring.
+- **Logging**: `log = logging.getLogger("dashboard")`, subsystem prefix
+  (`PHOTOS ...`, `EXT weather ok 120ms`). External calls go through
+  `telemetry.timed(service)`. Never log note text, calendar content, voice
+  text, photo names/paths, keys or tokens: log ids and counts. The redacting
+  formatter is a safety net, not permission.
+- **Writes**: `dashboard.atomic.atomic_write_json` for every user-state file.
+  Hold the owning lock across read-modify-write (`config_store.update`,
+  `notes.mutate`).
+- **Errors**: JSON with an HTTP status; never echo exception text to clients.
+  Catch specific exceptions; a broad `except Exception` needs a `# noqa: BLE001`
+  reason and must log (`log.exception` in loops).
+- **Requests**: `request.get_json(silent=True)`, validate every field.
+- **Frontend**: no inline `<script>`, no inline event handlers, no
+  `javascript:` URLs (the CSP blocks them). External text goes in with
+  `textContent` / `el()` or `escapeHTML()`. Every POST/PUT/DELETE sends
+  `X-FD-Request: 1` (the phone's `api()` and the wall's fetch shim do it).
+  Asset URLs carry `?v={{ asset_version }}`.
+- **Settings**: add a field to `config.example.json` *and* `config_schema.py`
+  (a test enforces that every example key is in the schema; the phone form is
+  generated from it). The wall reads `config.*` in `applyConfig()`.
+- **Actions**: a new phone control is a validator in `commands.py`
+  (`DISPLAY_ACTIONS` for the wall, `SERVER_VALIDATORS` + a registered handler
+  for the server) and, for display actions, a handler in `static/wall-channel.js`.
+- **PowerShell**: Windows PowerShell 5.1 syntax only (no `??`, ternary, `&&`;
+  `PSUseCompatibleSyntax` checks it), ASCII-only files, CRLF via
+  `.gitattributes`. Pass `[NullString]::Value`, not `$null`, to .NET string
+  parameters. Pure logic goes in the `.psm1` so Pester can test it on Linux.
+- Commits: Conventional Commits (`fix(scope): ...`). Do not push unless asked.
 
-## Concurrency model — read this before touching shared state
+## Concurrency
 
-The backend has several long-lived background threads. Locking matters.
+| Lock | Protects |
+|---|---|
+| `config_store._lock` (RLock) | config cache and every load/save/update |
+| `notes._lock` (RLock) | notes.json read-modify-write |
+| `photos._manifest_lock` / `_scan_lock` | manifest dict / one scan at a time (non-blocking) |
+| `photos.DECODE_SLOTS` | at most 2 image decodes |
+| `commands._cond` | command queue, statuses, long-poll waiters (max 4) |
+| `feeds._locks[...]` | one fetch per feed type at a time |
+| `secrets_store._lock`, `telemetry._lock`, `health._lock`, `bus._lock` | their small dicts |
 
-| Lock              | Protects                                             |
-|-------------------|------------------------------------------------------|
-| `_manifest_lock`  | `photo_manifest` dict (photos list, lastScan, etc.)  |
-| `_scan_lock`      | The scan operation itself (non-blocking acquire — re-entrancy is silently dropped) |
-| `_notes_lock`     | `notes.json` read/write                              |
-| `_voice_lock`     | `voice_history` list                                 |
+Background threads start only in `start_background()` from `main()`
+(importing `app` starts nothing): `auto-scan`, `news-refresh` (watched by
+`/health/ready`), plus short-lived `photo-scan`, `*-refresh-once`,
+`photo-source-probe` (bounded NAS check) and the `fs-lookup` pool (bounded
+folder browsing). Waitress has 16 threads; each wall long-poll holds one.
 
-Background threads:
+## Gotchas
 
-- `auto_scan_loop` — periodic photo scan based on `config.photos.scanInterval`
-- `news_refresh_loop` — periodic RSS fetch based on `config.news.refreshInterval`
-- ad-hoc scan threads spawned by `start_scan_thread`
-
-Crash handlers:
-
-- `sys.excepthook` — main-thread crashes (logged at CRITICAL)
-- `threading.excepthook` — background-thread crashes (logged at CRITICAL).
-  Without this, a thread crash is silent.
-
-Rules of thumb:
-- If you read or write `photo_manifest`, take `_manifest_lock`. Snapshot
-  with `list(photo_manifest["photos"])` before iterating in a route.
-- If you spawn a new long-running background thread, document why and
-  make sure top-level exceptions land in the log (the global threading
-  hook does this automatically as long as the exception escapes the
-  thread).
-
-## API surface
-
-All routes return JSON unless noted. Success is `{"ok": true, ...}`,
-failure is `{"ok": false, "error": "..."}` with a 4xx/5xx status code.
-
-| Route                           | Method | Purpose                                  |
-|---------------------------------|--------|------------------------------------------|
-| `/`                             | GET    | Main dashboard (renders `index.html`)    |
-| `/remote`                       | GET    | Phone remote (renders `remote.html`)     |
-| `/api/config`                   | GET    | Current config                           |
-| `/api/config`                   | POST   | Deep-merges into existing config; validates required top-level keys |
-| `/api/photos`                   | GET    | Manifest snapshot (photos + scanning state) |
-| `/api/photos/scan`              | POST   | Trigger scan (`?full=true` for full rescan) |
-| `/api/photo/<id>`               | GET    | Serves a photo (transcodes HEIC/RAW to JPEG, caches in `cache/`) |
-| `/api/browse`                   | GET    | Folder browser for the settings UI       |
-| `/api/resolve-folder`           | GET    | Resolve a folder name on common drives   |
-| `/api/detect-location`          | GET    | IP geolocation                           |
-| `/api/autocomplete/city`        | GET    | Open-Meteo geocoding                     |
-| `/api/autocomplete/address`     | GET    | Google Places                            |
-| `/api/youtube/search`           | GET    | YouTube Data API v3                      |
-| `/api/weather`                  | GET    | Open-Meteo or OpenWeatherMap (10-min cache) |
-| `/api/news`                     | GET    | Aggregated RSS (cache TTL = `news.refreshInterval`) |
-| `/api/stocks`                   | GET    | Stock RSS (10-min cache)                 |
-| `/api/calendar`                 | GET    | Upcoming Google Calendar events          |
-| `/api/commute`                  | GET    | Google Maps Directions (schedule-aware)  |
-| `/api/notes`                    | GET    | All notes                                |
-| `/api/notes`                    | POST   | Add a note                               |
-| `/api/notes/<id>`               | DELETE | Delete a note                            |
-| `/api/notes/<id>/pin`           | POST   | Toggle pin                               |
-| `/oauth/start`                  | GET    | Begin Google OAuth (PKCE)                |
-| `/oauth/callback`               | GET    | OAuth redirect target — writes `token.json` |
-| `/api/voice`                    | POST   | Gemini-powered voice command             |
-| `/api/voice/reset`              | POST   | Clear conversation history               |
-| `/api/status`                   | GET    | Health snapshot for all subsystems       |
-| `/api/volume` / `/api/volume/mute` | GET/POST | Windows audio (pycaw)                |
-| `/api/screen/off` / `/api/screen/on` | POST | PowerShell SendMessage to monitor    |
-
-## Frontend conventions
-
-- `static/app.js` is one global namespace; `init()` at the bottom
-  registers everything.
-- `currentIndex` walks `photos` array; `nextStartIndex` is the planned
-  jump for the next advance (used for portrait-pair skipping).
-  `slideHistory` lets `prevSlide` step back across pair boundaries.
-- Slideshow advance must go through `nextSlide()` / `prevSlide()`.
-  Don't recompute `currentIndex` inline — that pattern caused a bug
-  where partner photos re-appeared on the left after a portrait pair.
-- Voice command actions match the JSON contract documented inline in
-  the `system_prompt` inside `voice_command()` in `app.py`. Adding a new
-  action means: (a) document it in the system prompt, (b) add a `case`
-  to the action switch in `static/app.js` (search for `case "next_photo"`).
-- Settings UI: each setting has an `s-<section>-<name>` element id and is
-  read in `saveSettings()` / written in `populateSettings()`. Adding a
-  setting means edits to `templates/index.html`, `populateSettings`, and
-  `saveSettings`.
-
-## Gotchas / footguns
-
-- **pycaw version compat** — `_get_volume_interface` walks `speakers ->
-  ._dev` because newer pycaw (20251023+) wraps `IMMDevice` in an
-  `AudioDevice` object that doesn't expose `.Activate` directly. Don't
-  "simplify" this back without testing on the kiosk.
-- **`opencv-python-headless`**, not `opencv-python`. Face detection runs
-  on the server during photo scan; the headless package is correct for a
-  no-display environment.
-- **HEIF opener registration** — `register_heif_opener()` is called once
-  at module load. Don't add per-photo calls.
-- **`config.json` shape** — required top-level keys are `photos`,
-  `weather`, `news`, `calendar`, `commute` (see `_REQUIRED_CONFIG_KEYS`).
-  If you add a new section, decide whether it's required and update the
-  set if so.
-- **Photo scanning is incremental** — `scan_photos` keys cache by
-  `mtime`. Touching a photo's mtime forces re-processing. Use `?full=true`
-  on `/api/photos/scan` to force a full rescan.
-- **OAuth token expiry** — `invalid_grant` on calendar means the refresh
-  token has been revoked (long inactivity, password change). Re-auth at
-  `/oauth/start`. Not a bug.
-- **`0.0.0.0` bind** — the server is reachable on the LAN with no auth.
-  This is intentional for the phone remote, but be careful before
-  exposing to a wider network.
-- **Frontend caches aggressively in kiosk Chrome** — after pulling new
-  JS/CSS, you may need a hard reload (Ctrl+Shift+R) or kiosk window
-  restart, not just a server restart.
-
-## Recent context (May 2026)
-
-The last several rounds of work:
-
-- **Server hardening** — added `threading.excepthook`, locks for
-  `photo_manifest` and `voice_history`, `try/finally` around `scan_photos`
-  to keep `scanning=False` from getting stuck, atomic manifest writes.
-- **Switched to waitress** for production. Falls back to Flask dev server
-  if waitress is not installed.
-- **Persisted `secret_key`** to `.secret_key` (gitignored) so sessions
-  survive restart.
-- **News pipeline** — sort by `published_parsed` newest-first, drop
-  articles older than 24h, conditional GET (`etag` / `modified`),
-  background refresh thread, skip cache update on empty fetch. Per-feed
-  limit raised from 10 to 20. Dedup was added then removed because the
-  current feed set has minimal cross-feed overlap.
-- **Slideshow portrait pair fix** — partner photos no longer re-appear
-  on the left after the pair advances. Requires `nextStartIndex`
-  bookkeeping (set in `renderSlide`, consumed by `nextSlide`).
-  `prevSlide` is a real function now backed by `slideHistory`.
-- **Volume API** — restored `_dev` walk for new pycaw.
-
-The git history is the source of truth — `git log` for the full picture.
+- **Loopback only.** Do not add a LAN bind; phone access is Tailscale Serve.
+  `resolve_bind()` refuses non-loopback hosts.
+- **Host allowlist**: requests with other Host headers get 400. Test clients
+  default to `localhost`, which passes.
+- **CSP**: Playwright `wait_for_function("string")` needs eval and fails under
+  the CSP; use selectors or `evaluate(() => ...)`.
+- **Root zoom**: `wall-core.js` zooms `<html>` from a 1920x1080 reference. Do
+  not use `vw`/`vh` in wall CSS (they overflow under zoom); use `%`/`inset`.
+- **pycaw compat**: `_get_volume_interface` walks `speakers -> ._dev` for newer
+  pycaw. Don't simplify without testing on Windows.
+- `opencv-python-headless`, not `opencv-python`. HEIF opener registers once in
+  `photos.py`.
+- Photo ids are kept from the cached manifest; new files get sha256-based ids.
+  `/api/photos` never exposes paths.
+- The wall reloads itself when the backend's `boot_id` changes; a fresh wall
+  starts at the newest command (no replay).
+- `invalid_grant` / RefreshError on Calendar means the Google token was revoked;
+  reconnect from the phone.
+- Kiosk Chrome caches aggressively; `asset_version` changes when any static file
+  changes, and the supervisor restart reloads everything.
 
 ## When you finish a change
 
-1. Run `python app.py` locally and exercise the change.
-2. Tail `logs/dashboard.log` and confirm no new warnings.
-3. Commit with Conventional Commits format (`fix(scope): ...`,
-   `feat(scope): ...`, `refactor(scope): ...`, `docs: ...`).
-4. Push to `origin/main` only when the user asks. The kiosk pulls from
-   `https://github.com/sameermittal-lab/family-dashboard`.
-5. Update this file if you changed something an agent would need to know
-   on the next session (a new lock, a new background thread, a new
-   gotcha).
+1. Run the relevant suites (above), `ruff`, `bandit`, `git diff --check`.
+2. Update `docs/` if behaviour, defaults or scripts changed, and this file if an
+   agent would need to know (a lock, a thread, a gotcha).
+3. Add a `CHANGELOG.md` entry.
