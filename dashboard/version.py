@@ -1,2 +1,2 @@
-__version__ = "2.0.0"
-CONFIG_SCHEMA_VERSION = 2
+__version__ = "2.1.0"
+CONFIG_SCHEMA_VERSION = 3

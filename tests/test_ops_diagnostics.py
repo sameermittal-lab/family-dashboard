@@ -28,7 +28,8 @@ def seeded(home, client):
 
 def test_diagnostics_summary(client, seeded):
     d = client.get("/api/diagnostics").get_json()
-    assert d["version"] == "2.0.0" and d["schemaVersion"] == 2 and d["credentials"]["voice.geminiApiKey"] is True
+    from dashboard.version import CONFIG_SCHEMA_VERSION, __version__
+    assert d["version"] == __version__ and d["schemaVersion"] == CONFIG_SCHEMA_VERSION and d["credentials"]["voice.geminiApiKey"] is True
     assert d["supervisor"] is None and d["recent_recoveries"] and "hang" in d["recent_recoveries"][0]
     assert {f["name"] for f in d["logs"]} >= {"watchdog", "installer"}
     text = json.dumps(d)

@@ -23,7 +23,8 @@ from urllib.parse import urlsplit
 
 from . import bus, paths, secrets_store
 from .atomic import atomic_write_json
-from .config_schema import FIELDS, SECRET_KEYS, TIME12, HOSTNAME
+from . import themes
+from .config_schema import FIELDS, HOSTNAME, RECOMMENDED_LAYOUT, SECRET_KEYS, TIME12
 from .version import CONFIG_SCHEMA_VERSION, __version__
 
 log = logging.getLogger("dashboard")
@@ -96,7 +97,7 @@ def check_value(field, value):
         if "options" in field:
             return (value in [o[0] for o in field["options"]], value, "is not one of the choices")
         return (field["min"] <= value <= field["max"], value, f"must be between {field['min']} and {field['max']}")
-    if t == "enum":
+    if t in ("enum", "theme"):
         value = str(value) if isinstance(value, (int, str)) and not isinstance(value, bool) else value
         return (value in [o[0] for o in field["options"]], value, "is not one of the choices")
     if t in ("str", "path"):
@@ -222,26 +223,69 @@ def _move_secrets(raw):
     return moved, failed
 
 
+def _keep_original(version):
+    pre = paths.CONFIG_BACKUP_DIR / f"config.pre-v{version + 1}.json"
+    if pre.exists() or not paths.CONFIG_PATH.exists():
+        return
+    paths.CONFIG_BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(paths.CONFIG_PATH, pre)
+    try:
+        pre.chmod(0o600)
+    except OSError:
+        pass
+    log.info(f"CONFIG migration: original v{version} config kept in config-backups/{pre.name}")
+
+
+# Positions that were the shipped defaults before v3. Only these move to the combined
+# layout; a position the user chose is kept.
+_V2_DEFAULT_POSITIONS = {("weather", "position"): "bl", ("notes", "overlayPosition"): "cr"}
+
+
+def _v2_to_v3(raw):
+    """Themes, density, widget visibility and the combined layout."""
+    if not isinstance(raw.get("display"), dict):
+        raw["display"] = {}
+    display = raw["display"]
+    if "theme" not in display:
+        display["theme"] = themes.from_legacy(display.get("overlayTheme", "auto"))
+    display.setdefault("density", "all")
+    moved = []
+    for (section, key), old in _V2_DEFAULT_POSITIONS.items():
+        sec = raw.get(section)
+        if isinstance(sec, dict) and sec.get(key) == old:
+            sec[key] = RECOMMENDED_LAYOUT[section][key]
+            moved.append(f"{section}.{key}")
+    defaults = _defaults()
+    for section, key in (("calendar", "showWidget"), ("calendar", "widgetPosition"), ("calendar", "widgetEvents"),
+                         ("notes", "showOverlay"), ("commute", "show"), ("music", "volume")):
+        if isinstance(raw.get(section), dict):
+            raw[section].setdefault(key, defaults[section][key])
+    log.info(f"CONFIG v3: theme={display['theme']}, moved to the combined layout: {moved or 'nothing'}")
+
+
 def _migrate(raw):
-    """v1 (no schemaVersion) -> v2: move secrets to the store. Returns True when raw changed."""
+    """Bring an older file up to CONFIG_SCHEMA_VERSION. Returns True when raw changed.
+    v1 -> v2 moves credentials to the store; v2 -> v3 adds themes and the combined layout.
+    The file as it was before each step is kept in config-backups/config.pre-v<N>.json."""
     version = raw.get("schemaVersion", 1)
     if not isinstance(version, int) or version >= CONFIG_SCHEMA_VERSION:
         return False
-    pre = paths.CONFIG_BACKUP_DIR / "config.pre-v2.json"
-    if not pre.exists() and paths.CONFIG_PATH.exists():
-        paths.CONFIG_BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(paths.CONFIG_PATH, pre)
-        try:
-            pre.chmod(0o600)
-        except OSError:
-            pass
-        log.info("CONFIG migration: original v1 config kept in config-backups/config.pre-v2.json")
-    moved, failed = _move_secrets(raw)
-    if failed:
-        return moved > 0
-    raw["schemaVersion"] = CONFIG_SCHEMA_VERSION
-    log.info(f"CONFIG migrated to schema v{CONFIG_SCHEMA_VERSION}; {moved} credential(s) moved to {secrets_store.backend_name()}")
-    return True
+    changed = False
+    if version < 2:
+        _keep_original(1)
+        moved, failed = _move_secrets(raw)
+        if failed:
+            return moved > 0
+        log.info(f"CONFIG migrated to schema v2; {moved} credential(s) moved to {secrets_store.backend_name()}")
+        raw["schemaVersion"] = version = 2
+        changed = True
+    if version < 3:
+        if not changed:
+            _keep_original(2)
+        _v2_to_v3(raw)
+        raw["schemaVersion"] = 3
+        changed = True
+    return changed
 
 
 def _read_file():

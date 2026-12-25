@@ -5,6 +5,7 @@ import pytest
 from fdtest import example_config, write_config
 
 from dashboard import config_schema, config_store, health, secrets_store
+from dashboard.version import CONFIG_SCHEMA_VERSION
 
 
 def _v1_config():
@@ -27,7 +28,7 @@ def test_v1_migration_moves_secrets_and_keeps_everything_else(home, client):
     write_config(_v1_config())
     cfg = config_store.load()
     disk = _read(home)
-    assert disk["schemaVersion"] == 2
+    assert disk["schemaVersion"] == CONFIG_SCHEMA_VERSION
     assert disk["weather"]["apiKey"] == "" and disk["voice"]["geminiApiKey"] == ""
     assert disk["photos"]["path"] == "\\\\nas\\family\\photos" and disk["weather"]["city"] == "Portland, OR"
     assert disk["custom"] == {"keep": "me"}
@@ -44,7 +45,7 @@ def test_api_config_never_returns_secrets(home, client):
     assert "owm-secret-123456" not in body and "AIzaGemini" not in body
     data = json.loads(body)
     assert data["_secrets"]["weather.apiKey"] is True and data["_secrets"]["music.youtubeApiKey"] is False
-    assert data["_meta"]["schemaVersion"] == 2
+    assert data["_meta"]["schemaVersion"] == CONFIG_SCHEMA_VERSION
 
 
 def test_failed_secret_store_keeps_value_in_file_and_retries(home, monkeypatch):
@@ -83,7 +84,7 @@ def test_corrupt_config_without_backup_falls_back_to_defaults(home):
 def test_missing_config_is_created_from_defaults(home):
     (home / "config.json").unlink()
     cfg = config_store.load()
-    assert (home / "config.json").exists() and cfg["schemaVersion"] == 2
+    assert (home / "config.json").exists() and cfg["schemaVersion"] == CONFIG_SCHEMA_VERSION
     assert config_store.STATE["status"] == "defaults"
 
 
@@ -188,3 +189,64 @@ def test_readiness_reflects_recovered_config(home, app_module):
     health.set_check("config", config_store.STATE["status"])
     health.set_check("background", "ok")
     assert health.readiness()[0] is True
+
+
+def _v2_config():
+    cfg = example_config()
+    cfg["schemaVersion"] = 2
+    cfg["display"]["overlayTheme"] = "light"
+    for section, key in (("display", "theme"), ("display", "density"), ("calendar", "showWidget"), ("calendar", "widgetPosition"),
+                         ("calendar", "widgetEvents"), ("notes", "showOverlay"), ("commute", "show"), ("music", "volume")):
+        cfg[section].pop(key)
+    cfg["weather"]["position"] = "bl"
+    cfg["notes"]["overlayPosition"] = "cr"
+    cfg["music"]["position"] = "tl"
+    return cfg
+
+
+def test_v2_to_v3_maps_theme_and_moves_only_default_positions(home):
+    write_config(_v2_config())
+    config_store.load()
+    disk = _read(home)
+    assert disk["schemaVersion"] == 3
+    assert disk["display"]["theme"] == "ink-paper" and disk["display"]["density"] == "all"
+    assert disk["display"]["overlayTheme"] == "light", "kept so older code can still read it"
+    assert disk["weather"]["position"] == "tr" and disk["notes"]["overlayPosition"] == "br"
+    assert disk["music"]["position"] == "tl", "a position the user chose is kept"
+    assert disk["calendar"]["showWidget"] is True and disk["calendar"]["widgetPosition"] == "bl"
+    assert disk["notes"]["showOverlay"] is True and disk["commute"]["show"] is True and disk["music"]["volume"] == 60
+    pre = json.loads((home / "config-backups" / "config.pre-v3.json").read_text())
+    assert pre["schemaVersion"] == 2 and pre["weather"]["position"] == "bl"
+
+
+@pytest.mark.parametrize("legacy,theme", [("auto", "auto"), ("dark", "museum-black"), ("light", "ink-paper"), ("bogus", "auto")])
+def test_v2_to_v3_legacy_theme_mapping(home, legacy, theme):
+    cfg = _v2_config()
+    cfg["display"]["overlayTheme"] = legacy
+    write_config(cfg)
+    assert config_store.load()["display"]["theme"] == theme
+
+
+def test_v1_goes_straight_to_v3(home):
+    write_config(_v1_config())
+    cfg = config_store.load()
+    assert cfg["schemaVersion"] == 3 and cfg["display"]["theme"] in ("auto", "museum-black", "ink-paper")
+    assert (home / "config-backups" / "config.pre-v2.json").exists()
+    assert not (home / "config-backups" / "config.pre-v3.json").exists(), "the v1 original is the only backup needed"
+
+
+def test_theme_and_density_validation(client, unsafe_headers):
+    ok = client.post("/api/config", data=json.dumps({"display": {"theme": "deep-teal", "density": "essentials"}}), headers=unsafe_headers)
+    assert ok.status_code == 200 and ok.get_json()["config"]["display"]["theme"] == "deep-teal"
+    bad = client.post("/api/config", data=json.dumps({"display": {"theme": "neon", "density": "everything"}}), headers=unsafe_headers)
+    assert bad.status_code == 400 and set(bad.get_json()["fields"]) == {"display.theme", "display.density"}
+
+
+def test_layout_reset_action_restores_the_combined_layout(client, home, unsafe_headers):
+    client.post("/api/config", data=json.dumps({"weather": {"position": "bl"}, "notes": {"overlayPosition": "tl"}}), headers=unsafe_headers)
+    r = client.post("/api/actions/layout_reset", data="{}", headers=unsafe_headers)
+    assert r.status_code == 200 and r.get_json()["queued"] is False
+    disk = _read(home)
+    for section, values in config_schema.RECOMMENDED_LAYOUT.items():
+        for k, v in values.items():
+            assert disk[section][k] == v
