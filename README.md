@@ -54,7 +54,9 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 Run `setup.bat` again. Your `config.json` is kept; the first start copies it to
 `config-backups\config.pre-v2.json`, moves API keys into Windows Credential
 Manager and adds the new settings. The old Startup-folder launcher is moved
-aside. Two things change on purpose:
+aside and a running v1 server and kiosk window are stopped. If you started v1
+with `start.bat`, close that console window first (or restart the PC once).
+Two things change on purpose:
 
 - The phone remote is no longer on `http://<pc-ip>:5000/remote`: the LAN port
   is closed. Set up Tailscale ([docs/MOBILE.md](docs/MOBILE.md)).

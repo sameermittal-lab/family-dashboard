@@ -92,6 +92,24 @@ if (Test-Path -LiteralPath $legacyVbs) {
     Say 'Moved the old Startup-folder launcher to run\legacy\FamilyDashboard.vbs.bak'
 }
 
+# 4b. A v1 dashboard that is still running (started by the old launcher or start.bat as
+# "python app.py") holds port 5000, and its kiosk window would sit on top of the new one.
+# Only those exact v1 shapes are stopped; the v2 backend runs with the full app.py path.
+foreach ($l in @(Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue)) {
+    $proc = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$($l.OwningProcess)" -ErrorAction SilentlyContinue
+    if ($proc -and $proc.Name -like 'python*' -and $proc.CommandLine -match 'app\.py' -and
+        $proc.CommandLine.IndexOf($P.AppPy, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        Stop-FdProcessTree -ProcessId $proc.ProcessId
+        Say 'Stopped the running v1 dashboard server so the new one can start'
+    }
+}
+foreach ($c in @(Get-CimInstance -ClassName Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" -ErrorAction SilentlyContinue)) {
+    if ($c.CommandLine -and $c.CommandLine -match '--app=http://localhost:5000' -and $c.CommandLine -notmatch 'browser-profile') {
+        Stop-FdProcessTree -ProcessId $c.ProcessId
+        Say 'Closed the v1 kiosk window'
+    }
+}
+
 # 5. Scheduled task
 if (-not $NoTask) {
     $user = "$env:USERDOMAIN\$env:USERNAME"

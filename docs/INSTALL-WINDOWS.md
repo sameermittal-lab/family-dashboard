@@ -30,7 +30,8 @@ Time: about 30 minutes, most of it waiting for downloads.
    - creates `config.json` from `config.example.json` **only if none exists**
      (an existing config is kept and migrated in place, with a backup);
    - moves the old v1 Startup-folder launcher (`FamilyDashboard.vbs`), if any,
-     to `run\legacy\FamilyDashboard.vbs.bak`;
+     to `run\legacy\FamilyDashboard.vbs.bak`, and stops a still-running v1
+     server (`python app.py` on port 5000) and its kiosk window;
    - registers the scheduled task **"FamilyDashboard Supervisor"** for the
      signed-in user (at sign-in, plus a 5-minute repeat that restarts the
      supervisor if it ever stopped), running non-elevated in your desktop

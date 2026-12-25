@@ -119,7 +119,7 @@ SECTIONS = [
         b("display.autoCycle", "Cycle widgets on and off"), i("display.cycleShowMin", "Show for (minutes)", 0, 60), i("display.cycleShowSec", "Show for (seconds)", 0, 59),
         i("display.cycleHideMin", "Hide for (minutes)", 0, 60), i("display.cycleHideSec", "Hide for (seconds)", 0, 59),
         b("display.burnInProtection", "Burn-in protection (shift widgets slightly)"),
-        i("display.settingsFontScale", "Wall text scale (%)", 80, 200, optional=True),
+        i("display.settingsFontScale", "Wall size (%)", 80, 200, help="Scales everything on the wall; 100 suits most rooms."),
     ]},
     {"id": "effects", "title": "Photo effects", "fields": [
         i("effects.blur", "Background blur", 0, 100), i("effects.brightness", "Background brightness", 10, 60),
