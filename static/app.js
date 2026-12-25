@@ -1,3 +1,18 @@
+// State-changing requests carry X-FD-Request: the server's CSRF defence
+// (dashboard/security.py) refuses POST/PUT/DELETE without it.
+(function () {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init = {}) => {
+        const method = (init.method || "GET").toUpperCase();
+        if (method !== "GET" && method !== "HEAD") {
+            const headers = new Headers(init.headers || {});
+            headers.set("X-FD-Request", "1");
+            init = { ...init, headers };
+        }
+        return nativeFetch(input, init);
+    };
+})();
+
 /**
  * Family Dashboard — Main Application
  */

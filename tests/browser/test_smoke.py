@@ -3,7 +3,7 @@ from bhelpers import PHONE, WALL_VIEWPORTS, screenshot
 
 def test_wall_loads_offline(open_page):
     page, probe = open_page("/", WALL_VIEWPORTS["1920x1080"])
-    page.wait_for_function("document.getElementById('clock-time').textContent.length > 0", timeout=15000)
+    page.wait_for_selector("#clock-time:not(:empty)", timeout=15000)
     screenshot(page, "smoke-wall-1920x1080")
     assert page.title()
 

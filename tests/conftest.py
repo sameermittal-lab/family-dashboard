@@ -3,7 +3,6 @@
 DASHBOARD_HOME points at a throwaway directory before app.py is imported, and all
 non-loopback network access is blocked so tests are deterministic and offline.
 """
-import json
 import os
 import shutil
 import socket
@@ -17,21 +16,15 @@ ROOT = Path(__file__).resolve().parent.parent
 TEST_HOME = Path(tempfile.mkdtemp(prefix="fd-test-home-"))
 os.environ["DASHBOARD_HOME"] = str(TEST_HOME)
 os.environ.pop("DASHBOARD_SUPERVISED", None)
+os.environ["DASHBOARD_SECRETS_BACKEND"] = "file"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "support"))
 
 import netguard  # noqa: E402  (tests/support/netguard.py)
+from fdtest import UNSAFE_HEADERS, example_config, write_config  # noqa: E402
 
 netguard.install()
-
-
-def example_config():
-    return json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
-
-
-def write_config(cfg):
-    (TEST_HOME / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
 
 def _reset_home():
@@ -50,7 +43,12 @@ def _reset_home():
 def app_module():
     _reset_home()
     write_config(example_config())
+    import logging
+
     import app as app_mod
+    for h in list(app_mod.log.handlers):
+        if type(h) is logging.StreamHandler:
+            app_mod.log.removeHandler(h)
     return app_mod
 
 
@@ -70,10 +68,6 @@ def client(app_module, home):
     app_module.app.config["TESTING"] = True
     with app_module.app.test_client() as c:
         yield c
-
-
-# Headers the frontends send on every state-changing request.
-UNSAFE_HEADERS = {"X-FD-Request": "1", "Content-Type": "application/json"}
 
 
 @pytest.fixture

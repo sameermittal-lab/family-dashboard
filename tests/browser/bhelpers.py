@@ -66,7 +66,7 @@ def start_server(home, config_overrides=None, port=None):
         cfg.setdefault(section, {}).update(values)
     (home / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     env = dict(os.environ, DASHBOARD_HOME=str(home), DASHBOARD_PORT=str(port), PYTHONPATH=str(SUPPORT),
-               PYTHONDONTWRITEBYTECODE="1")
+               PYTHONDONTWRITEBYTECODE="1", DASHBOARD_SECRETS_BACKEND="file")
     env.pop("DASHBOARD_SUPERVISED", None)
     log = open(home / "server-stdout.log", "ab")  # noqa: SIM115 (closed with the process)
     proc = subprocess.Popen([sys.executable, str(ROOT / "app.py")], cwd=str(ROOT), env=env,
