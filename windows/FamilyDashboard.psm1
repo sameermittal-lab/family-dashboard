@@ -313,6 +313,17 @@ function Find-FdGit {
     return $null
 }
 
+function Invoke-FdNative {
+    # Runs a native program and returns @{ ExitCode; Output }. Windows PowerShell 5.1 turns
+    # native stderr into terminating errors when ErrorActionPreference is Stop, so this
+    # always runs with Continue and never throws for output on stderr.
+    param([Parameter(Mandatory)][string]$Exe, [string[]]$Arguments = @())
+    $ErrorActionPreference = 'Continue'
+    $out = & $Exe @Arguments 2>&1
+    $code = $LASTEXITCODE
+    return @{ ExitCode = $code; Output = @($out | ForEach-Object { "$_" }) }
+}
+
 function Invoke-FdGit {
     param([Parameter(Mandatory)][string]$Git, [Parameter(Mandatory)][string]$HomeDir, [Parameter(Mandatory)][string[]]$GitArgs)
     $out = & $Git -C $HomeDir @GitArgs 2>&1

@@ -38,10 +38,9 @@ function Say([string]$Message, [string]$Level = 'INFO') {
 }
 
 function Invoke-Checked([string]$What, [string]$Exe, [string[]]$Arguments) {
-    $out = & $Exe @Arguments 2>&1
-    $code = $LASTEXITCODE
-    foreach ($line in ($out | Select-Object -Last 15)) { Write-FdLog -LogPath $LogPath -Message "  $line" -HomeDir $HomeDir }
-    if ($code -ne 0) { throw "$What failed (exit $code). See logs\installer.log." }
+    $r = Invoke-FdNative -Exe $Exe -Arguments $Arguments
+    foreach ($line in ($r.Output | Select-Object -Last 15)) { Write-FdLog -LogPath $LogPath -Message "  $line" -HomeDir $HomeDir }
+    if ($r.ExitCode -ne 0) { throw "$What failed (exit $($r.ExitCode)). See logs\installer.log." }
 }
 
 Say "=== Family Dashboard install $(ConvertTo-FdIso) ==="
@@ -116,7 +115,7 @@ $tsExe = $null
 if ($ts) { $tsExe = $ts.Source } elseif (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe')) { $tsExe = Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe' }
 if ($tsExe) {
     $tsRunning = $false
-    try { $st = (& $tsExe status --json 2>$null | Out-String) | ConvertFrom-Json; $tsRunning = ((Get-FdProp $st 'BackendState') -eq 'Running') } catch { }
+    try { $st = ((Invoke-FdNative -Exe $tsExe -Arguments @('status', '--json')).Output -join "`n") | ConvertFrom-Json; $tsRunning = ((Get-FdProp $st 'BackendState') -eq 'Running') } catch { }
     if (-not $ConfigureTailscale -and $tsRunning -and -not $NonInteractive) {
         $answer = Read-Host 'Tailscale is signed in. Share the dashboard privately on your tailnet with Tailscale Serve? [Y/n]'
         $ConfigureTailscale = ($answer -eq '' -or $answer -match '^[Yy]')
@@ -124,8 +123,9 @@ if ($tsExe) {
     if ($ConfigureTailscale) {
         if (-not $tsRunning) { Say 'Tailscale is installed but not signed in; skipped Tailscale Serve. Sign in, then run setup.bat -ConfigureTailscale.' 'WARNING' }
         else {
-            & $tsExe serve --bg http://127.0.0.1:5000 2>&1 | ForEach-Object { Write-FdLog -LogPath $LogPath -Message "  $_" -HomeDir $HomeDir }
-            if ($LASTEXITCODE -eq 0) { Say 'Tailscale Serve now proxies https://<this-pc>.<tailnet>.ts.net to the dashboard.' }
+            $serve = Invoke-FdNative -Exe $tsExe -Arguments @('serve', '--bg', 'http://127.0.0.1:5000')
+            foreach ($line in $serve.Output) { Write-FdLog -LogPath $LogPath -Message "  $line" -HomeDir $HomeDir }
+            if ($serve.ExitCode -eq 0) { Say 'Tailscale Serve now proxies https://<this-pc>.<tailnet>.ts.net to the dashboard.' }
             else { Say 'tailscale serve failed (is HTTPS enabled for your tailnet?). See docs\windows\INSTALL.md.' 'WARNING' }
         }
     }

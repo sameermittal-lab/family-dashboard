@@ -125,3 +125,13 @@ def test_calendar_failure_serves_cached_events(client, home, monkeypatch):
 @pytest.mark.parametrize("exc,expected", [(requests.Timeout(), "Timeout"), (ValueError("x"), "ValueError")])
 def test_error_class_names(exc, expected):
     assert telemetry.error_class(exc) == expected
+
+
+def test_calendar_real_client_builds_offline_and_fails_soft(client, home):
+    import json as _json
+    (home / "token.json").write_text(_json.dumps({"token": "ya29.test", "refresh_token": "1//test-refresh-token-xxxxxxxxxx",
+                                                 "client_id": "x.apps.googleusercontent.com", "client_secret": "GOCSPX-x",
+                                                 "scopes": ["https://www.googleapis.com/auth/calendar.readonly"]}))
+    body = client.get("/api/calendar").get_json()
+    assert body["connected"] is True and body["events"] == [] and body["stale"] is True and body["error"]
+    assert telemetry.snapshot()["calendar"]["ok"] is False

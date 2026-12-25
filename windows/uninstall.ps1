@@ -28,7 +28,7 @@ foreach ($p in (Get-FdProcessesByCommandLine -Names @('chrome.exe', 'msedge.exe'
 Remove-Item -LiteralPath $P.StopFile -Force -ErrorAction SilentlyContinue
 if ($RemoveTailscaleServe) {
     $ts = Get-Command tailscale.exe -ErrorAction SilentlyContinue
-    if ($ts) { & $ts.Source serve --https=443 off 2>&1 | Out-Null; Say 'Turned off Tailscale Serve on port 443' }
+    if ($ts) { Invoke-FdNative -Exe $ts.Source -Arguments @('serve', '--https=443', 'off') | Out-Null; Say 'Turned off Tailscale Serve on port 443' }
 }
 if ($RemoveVenv -and (Test-Path -LiteralPath $P.Venv)) { Remove-Item -LiteralPath $P.Venv -Recurse -Force; Say 'Removed .venv' }
 Say 'Uninstalled. Your config, notes, credentials, logs and photos were left in place.'

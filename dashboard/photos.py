@@ -32,6 +32,7 @@ MAX_FILE_BYTES = 400 * 1024 * 1024
 DISPLAY_EDGE = 3840
 DECODE_SLOTS = threading.BoundedSemaphore(2)
 DECODE_WAIT_S = 20
+DISPLAY_CACHE_MAX_BYTES = 3 * 1024 ** 3
 
 SUPPORTED_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".tiff", ".arw", ".cr2", ".nef", ".dng", ".raf", ".heic", ".heif"}
 RAW_EXT = {".arw", ".cr2", ".nef", ".dng", ".raf"}
@@ -199,10 +200,42 @@ def scan_photos(photo_path, include_subfolders=True, full=False):
         save_manifest()
         log.info(f"PHOTOS scan complete: {len(final)} total ({len(fresh)} processed)")
         bus.publish("photos_changed")
+        prune_display_cache()
     finally:
         with _manifest_lock:
             manifest["scanning"] = False
         _scan_lock.release()
+
+
+def prune_display_cache(max_bytes=None):
+    """Keep cache/display under a size budget: drop copies of photos no longer in the
+    library first, then the oldest copies. Returns the number of files removed."""
+    max_bytes = DISPLAY_CACHE_MAX_BYTES if max_bytes is None else max_bytes
+    with _manifest_lock:
+        known = {p["id"] for p in manifest["photos"]}
+    files = []
+    for f in _display_dir().glob("*.jpg"):
+        try:
+            st = f.stat()
+        except OSError:
+            continue
+        files.append((f.name.split("-", 1)[0] not in known, st.st_mtime, st.st_size, f))
+    total = sum(size for _, _, size, _ in files)
+    removed = 0
+    for orphan, _, size, f in sorted(files, key=lambda t: (not t[0], t[1])):
+        if not orphan and total <= max_bytes:
+            break
+        if orphan and known == set():
+            continue
+        try:
+            f.unlink()
+        except OSError:
+            continue
+        total -= size
+        removed += 1
+    if removed:
+        log.info(f"PHOTOS display cache pruned {removed} file(s)")
+    return removed
 
 
 def start_scan_thread(full=False):

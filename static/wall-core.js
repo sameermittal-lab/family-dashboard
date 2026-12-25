@@ -112,7 +112,11 @@
         const neu = JSON.stringify(fresh.display) + JSON.stringify(fresh.slideshow) + JSON.stringify(fresh.music && fresh.music.show) +
                     JSON.stringify(fresh.voice && fresh.voice.enabled);
         FD.saveLast("/api/config", fresh);
-        if (old !== neu) { FD.reloadWhenReady(); return; }
+        if (old !== neu) {
+            // Layout-level settings need a reload; wait until the settings panel is closed.
+            if (document.body.classList.contains("settings-open")) FD.pendingReload = true; else FD.reloadWhenReady();
+            return;
+        }
         config = fresh;
         applyConfig(); applyPhotoEffects(); applyOverlayTheme(); FD.applyWallScale();
         loadWeather(); loadNews(true); loadStocks(true); loadCommute(); loadCalendar(); loadNotes(); loadPhotos();
@@ -167,6 +171,7 @@
         const ov = document.getElementById("settings-overlay");
         if (ov) ov.hidden = true;
         document.body.classList.remove("settings-open");
+        if (FD.pendingReload) { FD.pendingReload = false; FD.reloadWhenReady(); }
     };
     window.addEventListener("message", (e) => {
         if (e.origin === location.origin && e.data && e.data.type === "fd-close-settings") FD.closeSettings();
@@ -193,7 +198,7 @@
         }
         card.hidden = false;
         clearTimeout(obTimer);
-        if (seconds) obTimer = setTimeout(() => { card.hidden = true; }, seconds * 1000);
+        if (seconds) obTimer = setTimeout(() => { card.hidden = true; obTimer = null; }, seconds * 1000);
     };
     FD.setupOnboarding = () => {
         FD.showOnboarding(0, true);

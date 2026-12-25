@@ -89,12 +89,14 @@ def init_app(app, extra_hosts=lambda: (), on_remote_request=None):
 
     @app.before_request
     def _perimeter():
-        try:
-            extra = tuple(extra_hosts() or ())
-        except Exception:  # noqa: BLE001 (config trouble must not open or close the perimeter)
-            extra = ()
         host = request.host
         fwd = request.headers.get("X-Forwarded-Host", "")
+        extra = ()
+        if not host_allowed(host) or (fwd and not host_allowed(fwd)):
+            try:
+                extra = tuple(extra_hosts() or ())
+            except Exception:  # noqa: BLE001 (config trouble must not open or close the perimeter)
+                extra = ()
         if not host_allowed(host, extra) or (fwd and not host_allowed(fwd, extra)):
             log.warning("SECURITY rejected request with a disallowed Host header")
             return _forbidden("host", 400)

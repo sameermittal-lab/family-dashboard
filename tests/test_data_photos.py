@@ -94,3 +94,17 @@ def test_source_probe_times_out_on_a_hung_share(monkeypatch):
 def test_scan_endpoint_accepts_json_and_query(client, library, unsafe_headers):
     r = client.post("/api/photos/scan", data='{"full": true}', headers=unsafe_headers)
     assert r.status_code == 200 and r.get_json()["ok"] is True
+
+
+def test_display_cache_stays_within_budget(client, library):
+    found = _scan(library)
+    for p in found.values():
+        if not p.get("bad"):
+            client.get(f"/api/photo/{p['id']}")
+    cache = photos._display_dir()
+    (cache / "deadbeef0000-1.jpg").write_bytes(b"x" * 10)
+    assert photos.prune_display_cache(max_bytes=10**9) == 1
+    assert not (cache / "deadbeef0000-1.jpg").exists()
+    sizes = sorted(f.stat().st_size for f in cache.glob("*.jpg"))
+    photos.prune_display_cache(max_bytes=sizes[-1])
+    assert sum(f.stat().st_size for f in cache.glob("*.jpg")) <= sizes[-1]

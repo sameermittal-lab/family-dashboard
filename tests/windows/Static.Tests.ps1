@@ -25,6 +25,13 @@ Describe 'PowerShell script <Name>' -ForEach $Files {
         ($r | ForEach-Object { "$($_.RuleName) line $($_.Line): $($_.Message)" }) | Should -BeNullOrEmpty
     }
 
+    It 'routes native programs through Invoke-FdNative (PS 5.1 stderr safety)' {
+        if ($Name -like '*.psm1') { return }
+        $text = Get-Content -LiteralPath $Path -Raw
+        $text | Should -Not -Match '2>&1'
+        $text | Should -Not -Match '2>\$null'
+    }
+
     It 'never disables Windows sign-in or lock protections' {
         $text = Get-Content -LiteralPath $Path -Raw
         $forbidden = @('AutoAdminLogon', 'DefaultPassword', 'DisableLockWorkstation', 'netplwiz', 'Set-ExecutionPolicy',

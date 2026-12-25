@@ -25,8 +25,8 @@ function Say([string]$m, [string]$lvl = 'INFO') { Write-FdLog -LogPath $LogPath 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) { Write-Host 'Run configure-kiosk.bat with "Run as administrator".' -ForegroundColor Red; exit 1 }
 
-& powercfg.exe /change standby-timeout-ac 0
-& powercfg.exe /change hibernate-timeout-ac 0
+Invoke-FdNative -Exe 'powercfg.exe' -Arguments @('/change', 'standby-timeout-ac', '0') | Out-Null
+Invoke-FdNative -Exe 'powercfg.exe' -Arguments @('/change', 'hibernate-timeout-ac', '0') | Out-Null
 Say 'AC power: sleep and hibernate set to never (screen timeout left as is)'
 
 try {
@@ -46,7 +46,7 @@ if ($RestoreLockDefaults) {
         $val = Get-FdRegistryDefault -Path $psKey -Name $t.Name
         if ($null -eq $val) { continue }
         $backup = Join-Path $P.Legacy $t.File
-        if (-not (Test-Path -LiteralPath $backup)) { & reg.exe export $t.Key $backup /y | Out-Null }
+        if (-not (Test-Path -LiteralPath $backup)) { Invoke-FdNative -Exe 'reg.exe' -Arguments @('export', $t.Key, $backup, '/y') | Out-Null }
         Remove-ItemProperty -LiteralPath $psKey -Name $t.Name
         Say "Removed $($t.Key)\$($t.Name) (backup: run\legacy\$($t.File))"
     }

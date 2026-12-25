@@ -118,10 +118,9 @@ function Wait-BackendReady([int]$TimeoutSec) {
 function Install-Deps {
     $log = Join-Path $P.Logs 'installer.log'
     Write-FdLog -LogPath $log -Message 'update: installing requirements.lock' -HomeDir $HomeDir
-    $out = & $P.VenvPython -m pip install --disable-pip-version-check --require-hashes -r $P.Lock 2>&1
-    $ok = ($LASTEXITCODE -eq 0)
-    Write-FdLog -LogPath $log -Message ("update: pip exit $LASTEXITCODE; " + (($out | Select-Object -Last 3) -join ' | ')) -HomeDir $HomeDir
-    return $ok
+    $r = Invoke-FdNative -Exe $P.VenvPython -Arguments @('-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes', '-r', $P.Lock)
+    Write-FdLog -LogPath $log -Message ("update: pip exit $($r.ExitCode); " + (($r.Output | Select-Object -Last 3) -join ' | ')) -HomeDir $HomeDir
+    return ($r.ExitCode -eq 0)
 }
 
 function Watch-Backend {
