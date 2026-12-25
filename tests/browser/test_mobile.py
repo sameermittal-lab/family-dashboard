@@ -39,7 +39,7 @@ def test_phone_controls_reach_the_wall_and_are_confirmed(open_page, server):
     page.click("button[data-action='show_panel'][data-panel='notes']")
     page.wait_for_selector("#toast:has-text('Done on the wall')", timeout=15000)
     wall.wait_for_selector(".panel-visible", timeout=5000)
-    assert [e for e in wall_probe.unexpected_errors() if "wall-channel" in e or "/api/" in e] == []
+    assert wall_probe.unexpected_errors() == []
 
 
 def test_every_setting_is_editable_from_the_phone(open_page, server):

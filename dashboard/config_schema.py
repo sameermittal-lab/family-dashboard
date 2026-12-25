@@ -61,7 +61,7 @@ SECTIONS = [
     ]},
     {"id": "clock", "title": "Clock", "fields": [
         b("clock.show", "Show clock"), e("clock.position", "Position", POSITIONS6), e("clock.fontFamily", "Font", FONTS),
-        i("clock.fontSize", "Size", 12, 200), e("clock.fontWeight", "Weight", WEIGHTS), f("clock.color", "Colour", "color"),
+        i("clock.fontSize", "Size", 12, 300), e("clock.fontWeight", "Weight", WEIGHTS), f("clock.color", "Colour", "color"),
         b("clock.italic", "Italic"), e("clock.format", "Format", [["12", "12-hour"], ["24", "24-hour"]]),
         b("clock.showSeconds", "Show seconds"), b("clock.showDate", "Show date"), i("clock.dateFontSize", "Date size", 8, 100),
         e("clock.dateFormat", "Date format", [["long", "Friday, April 3"], ["medium", "Apr 3, 2026"], ["short", "04/03/2026"]]),
@@ -87,12 +87,12 @@ SECTIONS = [
     {"id": "news", "title": "News ticker", "fields": [
         b("news.show", "Show news"), e("news.style", "Style", [["ticker", "Ticker"], ["cards", "Cards"]]),
         e("news.position", "Position", [["bottom", "Bottom"], ["top", "Top"]]), f("news.feeds", "RSS feeds", "urllist", maxItems=20),
-        i("news.refreshInterval", "Refresh (minutes)", 5, 240), i("news.height", "Height", 24, 80), i("news.fontSize", "Text size", 10, 24),
+        i("news.refreshInterval", "Refresh (minutes)", 5, 240), i("news.height", "Height", 24, 120), i("news.fontSize", "Text size", 10, 48),
         i("news.speed", "Scroll speed", 50, 1000), e("news.font", "Font", FONTS),
     ]},
     {"id": "stocks", "title": "Stocks ticker", "fields": [
         b("stocks.show", "Show stocks"), f("stocks.feeds", "Stock RSS feeds", "urllist", maxItems=20),
-        i("stocks.height", "Height", 24, 80), i("stocks.fontSize", "Text size", 10, 24),
+        i("stocks.height", "Height", 24, 120), i("stocks.fontSize", "Text size", 10, 48),
     ]},
     {"id": "music", "title": "Music", "fields": [
         b("music.show", "Show music player"), e("music.position", "Position", CORNERS),

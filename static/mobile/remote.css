@@ -141,8 +141,13 @@ details.section > form { padding: 0 16px 16px; }
 .sheet::backdrop { background: rgb(0 0 0 / .55); }
 .embed-only { display: none; }
 
-/* Embedded in the wall display's settings overlay: bigger type for arm's-length touch. */
-body.embed { font-size: 19px; padding-bottom: 96px; }
+/* Embedded in the wall display's settings overlay: dark like the wall, bigger type for arm's-length touch. */
+body.embed {
+  --bg: #121417; --surface: #1b1f24; --surface-2: #242a31; --line: #323a43;
+  --text: #eceff2; --muted: #a3adb8; --accent: #9cc0d6; --accent-ink: #0e1a22;
+  --ok: #8fd1a6; --warn: #f0c674; --err: #f28b82; color-scheme: dark;
+  font-size: 19px; padding-bottom: 96px;
+}
 body.embed .embed-only { display: inline-flex; }
 body.embed main { max-width: 980px; }
 body.embed .tabbar { max-width: 980px; margin: 0 auto; }

@@ -29,7 +29,9 @@ let autoHideTimer = null;
 
 // ==================== INIT ====================
 async function init() {
-    config = await fetchJSON("/api/config");
+    config = await FD.bootstrapConfig();
+    FD.setNotice("boot", FD.degradedStart ? "Showing saved settings while the dashboard service restarts" : "");
+    FD.applyWallScale();
     applyConfig();
     await loadPhotos();
     startSlideshow();
@@ -43,8 +45,9 @@ async function init() {
     checkNetwork();
     setupPanels();
     setupPlaybackBar();
-    setupSettings();
     setupVirtualKeyboard();
+    FD.setupControlsReveal();
+    FD.setupOnboarding();
     setupWeatherToggle();
     setupOverlayCycle();
     setupAutoHide();
@@ -52,40 +55,44 @@ async function init() {
     setupScreenSchedule();
     applyOverlayTheme();
     applyPhotoEffects();
-    // Show/hide music widget
-    if (config.music.show) document.getElementById("music-widget").style.display = "";
+    if (config.music.show) {
+        document.getElementById("music-widget").style.display = "";
+        FD.ensureYouTube();
+    }
+    document.getElementById("btn-mic").style.display = config.voice && config.voice.enabled ? "" : "none";
+    FD.started = true;
     setInterval(checkNetwork, 30000);
+    setInterval(loadCalendar, 300000);
+    setInterval(loadNotes, 120000);
     setInterval(loadWeather, 600000);
     setInterval(loadCommute, 300000);
     setInterval(loadNews, (config.news.refreshInterval || 15) * 60000);
 }
 
+// Live data with a last-known fallback (see FD.fetchJSON in wall-core.js).
 async function fetchJSON(url) {
-    try {
-        const r = await fetch(url);
-        return await r.json();
-    } catch { return null; }
+    return FD.fetchJSON(url);
+}
+
+function staleNote(status) {
+    return escapeHTML(FD.staleNote(status));
 }
 
 // ==================== PHOTOS & SLIDESHOW ====================
 async function loadPhotos() {
     const data = await fetchJSON("/api/photos");
     if (!data || !data.photos) return;
-    if (data.scanning) {
-        document.getElementById("photo-count").textContent = `Scanning... ${data.scanProgress || 0} of ${data.scanTotal || "?"}`;
-        setTimeout(loadPhotos, 2000); // Poll again
+    if (data.scanning && !data.photos.length) {
+        FD.setNotice("photos", `Scanning photos… ${data.scanProgress || 0} of ${data.scanTotal || "?"}`);
+        setTimeout(loadPhotos, 3000);
         return;
     }
-    photos = data.photos;
+    FD.setNotice("photos", data.error ? "Photo folder is offline. Showing saved photos." : "");
+    const wasEmpty = photos.length === 0;
+    photos = data.photos.filter(p => !FD.badPhotos.has(p.id));
     if (config.slideshow.shuffle) shuffleArray(photos);
-    const imageCount = photos.filter(p => p.type !== "video").length;
-    const videoCount = photos.filter(p => p.type === "video").length;
-    document.getElementById("photo-count").textContent = `${imageCount} photos, ${videoCount} videos`;
-    document.getElementById("about-photos").textContent = `Photos: ${imageCount}, Videos: ${videoCount}`;
-    document.getElementById("about-scan").textContent = `Last scan: ${data.lastScan || "Never"}`;
-    if (data.fromCache) {
-        document.getElementById("about-scan").textContent += " (cached)";
-    }
+    if (wasEmpty && photos.length && FD.started) { currentIndex = 0; startSlideshow(); }
+    if (data.scanning) setTimeout(loadPhotos, 5000);
 }
 
 function shuffleArray(arr) {
@@ -117,8 +124,7 @@ function renderSlide(container, index) {
             "linear-gradient(135deg, #4568dc, #b06ab3)",
             "linear-gradient(135deg, #a18cd1, #fbc2eb)",
         ];
-        const grad = gradients[Math.floor(Math.random() * gradients.length)];
-        container.innerHTML = `<div style="width:100%;height:100%;background:${grad};display:flex;align-items:center;justify-content:center;"><div style="text-align:center;opacity:0.5;"><i class="fas fa-images" style="font-size:48px;margin-bottom:16px;display:block;"></i><div style="font-size:16px;">Set your photo folder in Settings</div></div></div>`;
+        container.replaceChildren(FD.emptyState(gradients[0]));
         return;
     }
 
@@ -158,7 +164,7 @@ function renderSlide(container, index) {
             wrap1.appendChild(bg1);
             const img1 = document.createElement("img");
             img1.src = `/api/photo/${photo.id}`;
-            img1.alt = photo.name;
+            img1.alt = "";
             img1.style.objectFit = "contain";
             wrap1.appendChild(img1);
             const wrap2 = document.createElement("div");
@@ -166,7 +172,7 @@ function renderSlide(container, index) {
             wrap2.appendChild(bg2);
             const img2 = document.createElement("img");
             img2.src = `/api/photo/${partner.id}`;
-            img2.alt = partner.name;
+            img2.alt = "";
             img2.style.objectFit = "contain";
             wrap2.appendChild(img2);
             pair.appendChild(wrap1);
@@ -214,7 +220,7 @@ function renderSlide(container, index) {
         img.className = "slide-photo";
         img.style.objectFit = fit;
         img.src = `/api/photo/${photo.id}`;
-        img.alt = photo.name;
+        img.alt = "";
         if (photo.focusX !== undefined && photo.focusY !== undefined && img.style.objectFit === "cover") {
             img.style.objectPosition = `${photo.focusX}% ${photo.focusY}%`;
         }
@@ -229,6 +235,7 @@ function updatePhotoInfo(name, meta) {
 }
 
 function nextSlide() {
+    if (FD.isOffline()) return; // hold the current photo during a backend outage
     const cur = document.getElementById("slide-current");
     const nxt = document.getElementById("slide-next");
     // Remember where we were so prevSlide can jump back across portrait pairs
@@ -386,7 +393,7 @@ function renderWeather(data) {
         if (idx >= (hourly.time || []).length) break;
         const t = Math.round(hourly.temperature_2m[idx]);
         const c = WMO_CODES[hourly.weathercode[idx]] || "🌡️";
-        const precip = hourly.precipitation_probability ? hourly.precipitation_probability[idx] : 0;
+        const precip = Number(hourly.precipitation_probability ? hourly.precipitation_probability[idx] : 0) || 0;
         const label = i === 0 ? "Now" : `${(idx % 24) > 12 ? (idx%24)-12 : (idx%24)||12}${idx%24>=12?"p":"a"}`;
         const precipHTML = precip > 20 ? `<span class="wf-precip">${precip}%</span>` : "";
         hourlyHTML += `<div class="weather-forecast-item${i===0?" now":""}"><span class="wf-time">${label}</span><span class="wf-icon">${c}</span><span class="wf-temp">${t}${sym}</span>${precipHTML}</div>`;
@@ -399,7 +406,7 @@ function renderWeather(data) {
         const hi = Math.round(daily.temperature_2m_max[i]);
         const lo = Math.round(daily.temperature_2m_min[i]);
         const c = WMO_CODES[daily.weathercode[i]] || "🌡️";
-        const precip = daily.precipitation_probability_max ? daily.precipitation_probability_max[i] : 0;
+        const precip = Number(daily.precipitation_probability_max ? daily.precipitation_probability_max[i] : 0) || 0;
         const d = new Date(daily.time[i]);
         const label = i === 0 ? "Today" : dayNames[d.getDay()];
         const precipHTML = precip > 20 ? `<span class="wf-precip">${precip}%</span>` : "";
@@ -408,10 +415,10 @@ function renderWeather(data) {
         if (i < 3) daily3HTML += item;
     }
 
-    const humidity = hourly.relative_humidity_2m ? hourly.relative_humidity_2m[nowHour] : "—";
+    const humidity = hourly.relative_humidity_2m ? Math.round(Number(hourly.relative_humidity_2m[nowHour]) || 0) : "—";
     w.innerHTML = `
         <div class="weather-header">
-            <span class="weather-location"><i class="fas fa-map-marker-alt"></i> ${config.weather.city}</span>
+            <span class="weather-location"><i class="fas fa-map-marker-alt"></i> ${escapeHTML(config.weather.city)}${staleNote(data._status)}</span>
             <div class="weather-view-toggle">
                 <button class="weather-view-btn active" data-wview="hourly">Hourly</button>
                 <button class="weather-view-btn" data-wview="daily">Daily</button>
@@ -474,10 +481,10 @@ function applyWeatherFontScale() {
     if (!w) return;
     const scale = (config.weather.fontScale || 100) / 100;
     const sizes = {
-        ".weather-temp-big": 38, ".weather-icon-big": 32, ".weather-condition": 13,
-        ".weather-current-details": 11, ".weather-location": 12, ".wf-time": 9,
-        ".wf-icon": 16, ".wf-temp": 12, ".wf-temp-range": 10, ".wf-precip": 8,
-        ".weather-view-btn": 10
+        ".weather-temp-big": 56, ".weather-icon-big": 44, ".weather-condition": 20,
+        ".weather-current-details": 16, ".weather-location": 16, ".wf-time": 15,
+        ".wf-icon": 24, ".wf-temp": 18, ".wf-temp-range": 15, ".wf-precip": 13,
+        ".weather-view-btn": 14
     };
     for (const [sel, base] of Object.entries(sizes)) {
         w.querySelectorAll(sel).forEach(el => el.style.fontSize = `${Math.round(base * scale)}px`);
@@ -516,7 +523,7 @@ async function loadNews(force) {
     const tickerEl = document.getElementById("ticker-content");
     let tickerHTML = "";
     data.articles.forEach(a => {
-        tickerHTML += `<span class="ticker-item"><span class="ticker-source">${a.source}</span> ${a.title}</span><span class="ticker-sep">•</span>`;
+        tickerHTML += `<span class="ticker-item"><span class="ticker-source">${escapeHTML(a.source)}</span> ${escapeHTML(a.title)}</span><span class="ticker-sep">•</span>`;
     });
     tickerEl.innerHTML = tickerHTML + tickerHTML; // duplicate for seamless loop
 
@@ -524,7 +531,7 @@ async function loadNews(force) {
     const cardsEl = document.getElementById("news-cards");
     let cardsHTML = "";
     data.articles.slice(0, 5).forEach(a => {
-        cardsHTML += `<div class="news-card"><span class="news-card-source">${a.source}</span><span class="news-card-title">${a.title}</span></div>`;
+        cardsHTML += `<div class="news-card"><span class="news-card-source">${escapeHTML(a.source)}</span><span class="news-card-title">${escapeHTML(a.title)}</span></div>`;
     });
     cardsEl.innerHTML = cardsHTML;
 
@@ -577,7 +584,7 @@ async function loadStocks(force) {
     const el = document.getElementById("stock-ticker-content");
     let html = "";
     data.articles.forEach(a => {
-        html += `<span class="ticker-item"><span class="ticker-source">${a.source}</span> ${a.title}</span><span class="ticker-sep">•</span>`;
+        html += `<span class="ticker-item"><span class="ticker-source">${escapeHTML(a.source)}</span> ${escapeHTML(a.title)}</span><span class="ticker-sep">•</span>`;
     });
     el.innerHTML = html + html;
     document.getElementById("stock-ticker").style.display = "flex";
@@ -636,7 +643,9 @@ function renderNotes(notes) {
     showPinnedNotes(pinnedNotes);
 }
 
-function escapeHTML(str) { const d = document.createElement("div"); d.textContent = str; return d.innerHTML; }
+function escapeHTML(str) {
+    return String(str ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 
 function getTimeAgo(ts) {
     const diff = (Date.now() - new Date(ts).getTime()) / 1000;
@@ -656,10 +665,10 @@ function showPinnedNotes(notes) {
     notes.forEach(n => {
         html += `<div class="pinned-note-item" style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">
             <div class="pinned-note-text">${escapeHTML(n.text)}</div>
-            <div class="pinned-note-meta" style="font-size:10px;opacity:0.4;margin-top:4px;">${escapeHTML(n.author)} · ${getTimeAgo(n.timestamp)}</div>
+            <div class="pinned-note-meta">${escapeHTML(n.author)} · ${getTimeAgo(n.timestamp)}</div>
         </div>`;
     });
-    el.querySelector(".pinned-note-icon").innerHTML = `<i class="fas fa-thumbtack"></i> <span style="font-size:10px;margin-left:2px;">${notes.length}</span>`;
+    el.querySelector(".pinned-note-icon").innerHTML = `<i class="fas fa-thumbtack"></i> <span class="pinned-count">${notes.length}</span>`;
     // Replace the single text/meta with the multi-note container
     let container = el.querySelector(".pinned-notes-container");
     if (!container) {
@@ -825,8 +834,8 @@ async function loadCommute() {
             const trafficLabel = traffic === "light" ? "Light" : traffic === "moderate" ? "Moderate" : "Heavy";
             items.push(`<div class="commute-item">
                 <div class="commute-icon"><i class="fas fa-car"></i></div>
-                <div class="commute-info"><div class="commute-name">${escapeHTML(c.label || key)}</div><div class="commute-route">via ${d.summary || ""}</div></div>
-                <div class="commute-eta"><div class="commute-time">${d.duration}</div><div class="commute-traffic traffic-${traffic}"><i class="fas fa-circle"></i> ${trafficLabel}</div></div>
+                <div class="commute-info"><div class="commute-name">${escapeHTML(c.label || key)}</div><div class="commute-route">via ${escapeHTML(d.summary || "")}${d.stale ? " · last known" : ""}</div></div>
+                <div class="commute-eta"><div class="commute-time">${escapeHTML(d.duration)}</div><div class="commute-traffic traffic-${traffic}"><i class="fas fa-circle"></i> ${trafficLabel}</div></div>
             </div>`);
         }
     });
@@ -847,47 +856,7 @@ async function checkNetwork() {
     } else {
         el.className = "network-ok";
     }
-    // Update service status panel
-    updateServiceStatus(data);
-}
-
-function updateServiceStatus(data) {
-    const el = document.getElementById("service-status");
-    if (!el || !data) return;
-    const ok = '<span style="color:#34a853;">✅</span>';
-    const err = '<span style="color:#ea4335;">❌</span>';
-    const warn = '<span style="color:#fbbc04;">⚠️</span>';
-    const dim = 'style="opacity:0.5;"';
-
-    let html = `<div style="display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;">`;
-    // Internet
-    html += `<span>Internet</span><span>${data.internet ? ok + ' Connected' : err + ' Offline'}</span>`;
-    // IP
-    html += `<span>IP Address</span><span ${dim}>${data.ip || 'unknown'}</span>`;
-    // NAS
-    const nasPath = config.photos?.path;
-    if (nasPath) {
-        html += `<span>NAS / Photos</span><span>${data.nas ? ok + ` ${data.photos?.count || 0} files` : err + ' Unreachable'}</span>`;
-    } else {
-        html += `<span>NAS / Photos</span><span ${dim}>Not configured</span>`;
-    }
-    if (data.photos?.scanning) {
-        html += `<span></span><span style="color:#4285f4;">🔄 Scanning...</span>`;
-    }
-    // Weather
-    html += `<span>Weather</span><span>${data.weather?.ok ? ok + ' OK' : err + ' ' + (data.weather?.error || 'Error')}</span>`;
-    // News
-    html += `<span>News RSS</span><span>${data.news?.ok ? ok + ` ${data.news.count} articles` : err + ' No data'}</span>`;
-    // Calendar
-    html += `<span>Calendar</span><span>${data.calendar?.ok ? ok + ' Connected' : (data.calendar?.error === 'Not connected' ? warn + ' Not connected' : err + ' ' + (data.calendar?.error || 'Error'))}</span>`;
-    // Commute
-    html += `<span>Commute (Maps)</span><span>${data.commute?.ok ? ok + ' API key set' : warn + ' ' + (data.commute?.error || 'Not configured')}</span>`;
-    // YouTube
-    html += `<span>YouTube Music</span><span>${data.youtube?.ok ? ok + ' API key set' : warn + ' ' + (data.youtube?.error || 'Not configured')}</span>`;
-    // Voice
-    html += `<span>Voice (Gemini)</span><span>${data.voice?.ok ? ok + ' API key set' : warn + ' ' + (data.voice?.error || 'Not configured')}</span>`;
-    html += `</div>`;
-    el.innerHTML = html;
+    FD.lastStatus = data;
 }
 
 // ==================== OVERLAY CYCLE ====================
@@ -960,50 +929,41 @@ function setupBurnInProtection() {
 // ==================== SCREEN SCHEDULE ====================
 let scheduleInterval = null;
 
+function parseTimeToMinutes(timeStr) {
+    const match = /(\d+):(\d+)\s*(AM|PM)/i.exec(timeStr || "");
+    if (!match) return null;
+    let hours = parseInt(match[1], 10);
+    const mins = parseInt(match[2], 10);
+    const ampm = match[3].toUpperCase();
+    if (ampm === "PM" && hours !== 12) hours += 12;
+    if (ampm === "AM" && hours === 12) hours = 0;
+    return hours * 60 + mins;
+}
+
+function screenShouldBeOn(now) {
+    if (config.display.screenSchedule !== "custom") return true;
+    const weekend = now.getDay() === 0 || now.getDay() === 6;
+    const on = parseTimeToMinutes(weekend ? config.display.weekendOn : config.display.weekdayOn);
+    const off = parseTimeToMinutes(weekend ? config.display.weekendOff : config.display.weekdayOff);
+    if (on === null || off === null || on === off) return true;
+    const t = now.getHours() * 60 + now.getMinutes();
+    return on < off ? (t >= on && t < off) : (t >= on || t < off);
+}
+
 function setupScreenSchedule() {
-    if (config.display.screenSchedule !== "custom") return;
-
     function checkSchedule() {
-        const now = new Date();
-        const day = now.getDay(); // 0=Sun, 6=Sat
-        const isWeekend = (day === 0 || day === 6);
-
-        const onTime = isWeekend ? config.display.weekendOn : config.display.weekdayOn;
-        const offTime = isWeekend ? config.display.weekendOff : config.display.weekdayOff;
-
-        if (!onTime || !offTime) return;
-
-        const nowMins = now.getHours() * 60 + now.getMinutes();
-        const onMins = parseTimeToMinutes(onTime);
-        const offMins = parseTimeToMinutes(offTime);
-
-        if (nowMins >= onMins && nowMins < offMins) {
-            // Screen should be on
-            document.getElementById("slideshow-container").style.display = "";
-            document.body.style.background = "#000";
-        } else {
-            // Screen should be off — show black screen
-            document.getElementById("slideshow-container").style.display = "none";
-            document.body.style.background = "#000";
-            // Try to turn off monitor via API
-            fetch("/api/screen/off", { method: "POST" }).catch(() => {});
+        const on = screenShouldBeOn(new Date());
+        if (on === FD.screenOn) return;
+        FD.screenOn = on;
+        document.getElementById("slideshow-container").style.display = on ? "" : "none";
+        document.body.style.background = "#000";
+        FD.setScreenAwake(on);
+        if (config.display.screenSchedule === "custom") {
+            fetch(`/api/actions/${on ? "screen_on" : "screen_off"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
         }
     }
-
-    function parseTimeToMinutes(timeStr) {
-        // Parse "6:30 AM" or "11:00 PM" to minutes since midnight
-        const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
-        if (!match) return 0;
-        let hours = parseInt(match[1]);
-        const mins = parseInt(match[2]);
-        const ampm = match[3].toUpperCase();
-        if (ampm === "PM" && hours !== 12) hours += 12;
-        if (ampm === "AM" && hours === 12) hours = 0;
-        return hours * 60 + mins;
-    }
-
     checkSchedule();
-    scheduleInterval = setInterval(checkSchedule, 60000); // Check every minute
+    scheduleInterval = setInterval(checkSchedule, 30000);
 }
 
 // ==================== OVERLAY THEME ====================
@@ -1114,20 +1074,18 @@ function updatePlaybackBarPosition() {
 // ==================== PANELS ====================
 function setupPanels() {
     const cal = document.getElementById("calendar-panel");
-    const settings = document.getElementById("settings-panel");
     const notes = document.getElementById("notes-panel");
 
     const closeAll = () => {
         cal.classList.remove("panel-visible", "panel-fullscreen");
-        settings.classList.remove("panel-visible");
         notes.classList.remove("panel-visible");
+        FD.closeSettings();
     };
 
     document.getElementById("btn-calendar").addEventListener("click", e => { e.stopPropagation(); closeAll(); cal.classList.toggle("panel-visible"); });
-    document.getElementById("btn-settings").addEventListener("click", e => { e.stopPropagation(); closeAll(); settings.classList.toggle("panel-visible"); });
+    document.getElementById("btn-settings").addEventListener("click", e => { e.stopPropagation(); closeAll(); FD.openSettings(); });
     document.getElementById("btn-notes").addEventListener("click", e => { e.stopPropagation(); closeAll(); notes.classList.toggle("panel-visible"); });
     document.getElementById("btn-close-calendar").addEventListener("click", closeAll);
-    document.getElementById("btn-close-settings").addEventListener("click", () => settings.classList.remove("panel-visible"));
     document.getElementById("btn-close-notes").addEventListener("click", () => notes.classList.remove("panel-visible"));
 
     // Mic button
@@ -1168,7 +1126,7 @@ function setupPanels() {
         }
     }
 
-    [cal, settings, notes].forEach(p => p.addEventListener("click", e => e.stopPropagation()));
+    [cal, notes].forEach(p => p.addEventListener("click", e => e.stopPropagation()));
 
     document.getElementById("slideshow-container").addEventListener("click", e => {
         if (e.target.closest("#fab-container,#weather-widget,#commute-widget,#music-widget,#pinned-note")) return;
@@ -1203,41 +1161,9 @@ function setupPanels() {
         }
     });
 
-    // Rescan button
-    document.getElementById("btn-rescan").addEventListener("click", async () => {
-        await fetch("/api/photos/scan", { method: "POST" });
-        setTimeout(loadPhotos, 2000);
-    });
-
-    // Full rescan button
-    document.getElementById("btn-full-rescan").addEventListener("click", async () => {
-        await fetch("/api/photos/scan?full=true", { method: "POST" });
-        setTimeout(loadPhotos, 2000);
-    });
-
-    // Folder browser — in-app navigator
-    document.getElementById("btn-browse-folder").addEventListener("click", () => openFolderBrowser());
-
-    // Auto-detect location
-    document.getElementById("btn-detect-location").addEventListener("click", async () => {
-        const btn = document.getElementById("btn-detect-location");
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-        const data = await fetchJSON("/api/detect-location");
-        if (data && data.city) {
-            document.getElementById("s-weather-city").value = data.city;
-            saveSettings();
-            loadWeather();
-        }
-        btn.innerHTML = '<i class="fas fa-crosshairs"></i>';
-    });
 }
 
-// ==================== SETTINGS ====================
-function applySettingsFontScale(scale) {
-    const el = document.getElementById("settings-panel");
-    if (el) el.style.zoom = scale / 100;
-}
-
+// ==================== APPLY CONFIG ====================
 function applyConfig() {
     // Clock
     const clockEl = document.getElementById("clock-overlay");
@@ -1350,595 +1276,10 @@ function applyPosition(el, pos) {
     }
 }
 
-// ==================== SETTINGS TABS ====================
-const TAB_MAP = {
-    "Photos": ["Photo Source", "Slideshow"],
-    "Widgets": ["Clock", "Weather", "Commute", "YouTube Music"],
-    "Feeds": ["News", "Stock Ticker"],
-    "Services": ["Google Calendar", "Voice Assistant"],
-    "Display": ["Display", "Photo Effects"],
-    "Status": ["Service Status", "About"]
-};
-
-function setupSettingsTabs() {
-    const tabsEl = document.getElementById("settings-tabs");
-    const groups = document.querySelectorAll("#settings-content .settings-group");
-    
-    // Build tabs
-    let tabHTML = "";
-    let first = true;
-    for (const tabName of Object.keys(TAB_MAP)) {
-        tabHTML += `<button class="stab${first ? ' active' : ''}" data-tab="${tabName}">${tabName}</button>`;
-        first = false;
-    }
-    tabsEl.innerHTML = tabHTML;
-    
-    // Assign groups to tabs based on h3 text
-    groups.forEach(group => {
-        const h3 = group.querySelector("h3");
-        if (!h3) return;
-        const title = h3.textContent.trim();
-        for (const [tab, keywords] of Object.entries(TAB_MAP)) {
-            if (keywords.some(k => title.includes(k))) {
-                group.dataset.settingsTab = tab;
-                break;
-            }
-        }
-        if (!group.dataset.settingsTab) group.dataset.settingsTab = "Display";
-    });
-    
-    // Show first tab
-    showSettingsTab("Photos");
-    
-    // Tab click handlers
-    tabsEl.addEventListener("click", e => {
-        const btn = e.target.closest(".stab");
-        if (!btn) return;
-        tabsEl.querySelectorAll(".stab").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        showSettingsTab(btn.dataset.tab);
-    });
-}
-
-function showSettingsTab(tabName) {
-    document.querySelectorAll("#settings-content .settings-group").forEach(group => {
-        group.style.display = group.dataset.settingsTab === tabName ? "" : "none";
-    });
-}
-
 // ==================== PHOTO EFFECTS DEFAULTS ====================
 const FX_DEFAULTS = { blur: 60, brightness: 30, saturation: 130, fade: true, fadeIntensity: 85, seam: 60 };
 
-function setupSettings() {
-    // Setup tabs
-    setupSettingsTabs();
-    
-    // Populate MM:SS pickers
-    populateMMSS("s-slide-interval", config.slideshow.intervalMin, config.slideshow.intervalSec);
-    populateMMSS("s-cycle-show", config.display.cycleShowMin, config.display.cycleShowSec);
-    populateMMSS("s-cycle-hide", config.display.cycleHideMin, config.display.cycleHideSec);
-
-    // Populate time dropdowns
-    populateTimeDropdowns();
-
-    // Set values from config
-    setVal("s-photos-path", config.photos.path);
-    setChecked("s-photos-subfolders", config.photos.includeSubfolders);
-    setVal("s-photos-scan", config.photos.scanInterval);
-    setVal("s-slide-transition", config.slideshow.transition);
-    setChecked("s-slide-shuffle", config.slideshow.shuffle);
-    setChecked("s-slide-pair", config.slideshow.pairPortraits);
-    setChecked("s-slide-audio", config.slideshow.muteVideo !== false);
-    setChecked("s-clock-show", config.clock.show);
-    setVal("s-clock-pos", config.clock.position);
-    setVal("s-clock-font", config.clock.fontFamily);
-    setVal("s-clock-fontsize", config.clock.fontSize);
-    document.getElementById("s-clock-fontsize-val").textContent = `${config.clock.fontSize}px`;
-    setVal("s-clock-weight", config.clock.fontWeight);
-    setVal("s-clock-color", config.clock.color);
-    activateSwatch("s-clock-color", config.clock.color);
-    setChecked("s-clock-italic", config.clock.italic || false);
-    setVal("s-clock-format", config.clock.format);
-    setChecked("s-clock-seconds", config.clock.showSeconds);
-    setChecked("s-clock-date", config.clock.showDate);
-    setVal("s-date-fontsize", config.clock.dateFontSize);
-    document.getElementById("s-date-fontsize-val").textContent = `${config.clock.dateFontSize}px`;
-    setVal("s-date-format", config.clock.dateFormat);
-    setChecked("s-weather-show", config.weather.show);
-    setVal("s-weather-source", config.weather.source);
-    setVal("s-weather-apikey", config.weather.apiKey);
-    setVal("s-weather-pos", config.weather.position);
-    setVal("s-weather-unit", config.weather.unit);
-    setVal("s-weather-city", config.weather.city);
-    setVal("s-weather-opacity", config.weather.opacity);
-    document.getElementById("s-weather-opacity-val").textContent = `${config.weather.opacity}%`;
-    setVal("s-weather-scale", config.weather.scale || 100);
-    document.getElementById("s-weather-scale-val").textContent = `${config.weather.scale || 100}%`;
-    setVal("s-weather-fontscale", config.weather.fontScale || 100);
-    document.getElementById("s-weather-fontscale-val").textContent = `${config.weather.fontScale || 100}%`;
-    setVal("s-commute-apikey", config.commute.googleMapsApiKey);
-    setVal("s-commute-pos", config.commute.position || "tr");
-    setChecked("s-c1-enabled", config.commute.commute1.enabled);
-    setVal("s-c1-label", config.commute.commute1.label);
-    setVal("s-c1-from", config.commute.commute1.from);
-    setVal("s-c1-to", config.commute.commute1.to);
-    setVal("s-c1-schedule", config.commute.commute1.schedule);
-    setChecked("s-c2-enabled", config.commute.commute2.enabled);
-    setVal("s-c2-label", config.commute.commute2.label);
-    setVal("s-c2-from", config.commute.commute2.from);
-    setVal("s-c2-to", config.commute.commute2.to);
-    setVal("s-c2-schedule", config.commute.commute2.schedule);
-    setChecked("s-news-show", config.news.show);
-    setVal("s-news-style", config.news.style);
-    setVal("s-news-height", config.news.height || 42);
-    document.getElementById("s-news-height-val").textContent = `${config.news.height || 42}px`;
-    setVal("s-news-fontsize", config.news.fontSize || 14);
-    document.getElementById("s-news-fontsize-val").textContent = `${config.news.fontSize || 14}px`;
-    setVal("s-news-speed", config.news.speed || "150");
-    document.getElementById("s-news-speed-val").textContent = config.news.speed || "150";
-    setVal("s-news-font", config.news.font || "Outfit");
-    setChecked("s-music-show", config.music.show);
-    setVal("s-music-pos", config.music.position);
-    setVal("s-music-apikey", config.music.youtubeApiKey || "");
-    // Stocks
-    if (config.stocks) {
-        setChecked("s-stock-show", config.stocks.show);
-        setVal("s-stock-height", config.stocks.height || 36);
-        document.getElementById("s-stock-height-val").textContent = `${config.stocks.height || 36}px`;
-        setVal("s-stock-fontsize", config.stocks.fontSize || 12);
-        document.getElementById("s-stock-fontsize-val").textContent = `${config.stocks.fontSize || 12}px`;
-        renderStockFeeds();
-    }
-    setVal("s-note-font", config.notes.overlayFont);
-    setVal("s-note-fontsize", config.notes.overlayFontSize);
-    document.getElementById("s-note-fontsize-val").textContent = `${config.notes.overlayFontSize}px`;
-    setVal("s-note-color", config.notes.overlayColor);
-    activateSwatch("s-note-color", config.notes.overlayColor);
-    setVal("s-note-weight", config.notes.overlayWeight || "400");
-    setChecked("s-note-italic", config.notes.overlayItalic || false);
-    setVal("s-note-width", config.notes.overlayWidth);
-    setVal("s-note-opacity", config.notes.overlayOpacity);
-    document.getElementById("s-note-opacity-val").textContent = `${config.notes.overlayOpacity}%`;
-    setVal("s-note-pos", config.notes.overlayPosition);
-    setVal("s-cal-days", config.calendar.daysToShow);
-    setVal("s-cal-embed", config.calendar.embedUrl || "");
-    setVal("s-cal-zoom", config.calendar.zoom || 100);
-    document.getElementById("s-cal-zoom-val").textContent = `${config.calendar.zoom || 100}%`;
-    setVal("s-cal-agenda-fontsize", config.calendar.agendaFontSize || 14);
-    document.getElementById("s-cal-agenda-fontsize-val").textContent = `${config.calendar.agendaFontSize || 14}px`;
-    // Voice settings
-    if (config.voice) {
-        setChecked("s-voice-enabled", config.voice.enabled !== false);
-        setVal("s-voice-apikey", config.voice.geminiApiKey || "");
-        setVal("s-voice-model", config.voice.model || "gemini-2.5-flash-lite");
-        setVal("s-voice-timeout", config.voice.warmTimeout || 15);
-    }
-    // Load calendar embeds
-    loadCalendarEmbeds();
-    setChecked("s-disp-photoinfo", config.display.showPhotoInfo);
-    setChecked("s-disp-progress", config.display.showProgressBar);
-    setVal("s-disp-theme", config.display.overlayTheme);
-    setChecked("s-disp-autohide", config.display.autoHide);
-    setChecked("s-disp-autocycle", config.display.autoCycle);
-    setChecked("s-disp-burnin", config.display.burnInProtection);
-    setVal("s-disp-schedule", config.display.screenSchedule);
-
-    // Calendar status
-    const calStatus = document.getElementById("cal-status");
-    const calText = document.getElementById("cal-status-text");
-    if (config.calendar.connected) {
-        calStatus.className = "status-badge connected";
-        calText.textContent = "Connected";
-    } else {
-        calStatus.className = "status-badge disconnected";
-        calText.textContent = "Not Connected";
-    }
-
-    // RSS feeds
-    renderFeeds();
-
-    // Auto-save on any change
-    document.getElementById("settings-content").addEventListener("change", saveSettings);
-    document.getElementById("settings-content").addEventListener("input", debounce(saveSettings, 500));
-
-    // Also listen for note overlay settings in notes panel
-    const notesContent = document.getElementById("notes-content");
-    if (notesContent) {
-        notesContent.addEventListener("change", saveSettings);
-        notesContent.addEventListener("input", debounce(saveSettings, 500));
-    }
-
-    // Live preview handlers
-    document.getElementById("s-clock-fontsize").addEventListener("input", e => {
-        document.getElementById("s-clock-fontsize-val").textContent = `${e.target.value}px`;
-        document.getElementById("clock-time").style.fontSize = `${e.target.value}px`;
-    });
-    document.getElementById("s-date-fontsize").addEventListener("input", e => {
-        document.getElementById("s-date-fontsize-val").textContent = `${e.target.value}px`;
-        document.getElementById("clock-date").style.fontSize = `${e.target.value}px`;
-    });
-    document.getElementById("s-clock-color").addEventListener("input", e => {
-        document.getElementById("clock-overlay").style.color = e.target.value;
-    });
-    document.getElementById("s-weather-opacity").addEventListener("input", e => {
-        document.getElementById("s-weather-opacity-val").textContent = `${e.target.value}%`;
-    });
-    document.getElementById("s-weather-scale").addEventListener("input", e => {
-        document.getElementById("s-weather-scale-val").textContent = `${e.target.value}%`;
-    });
-    document.getElementById("s-weather-fontscale").addEventListener("input", e => {
-        document.getElementById("s-weather-fontscale-val").textContent = `${e.target.value}%`;
-    });
-    document.getElementById("s-cal-zoom").addEventListener("input", e => {
-        document.getElementById("s-cal-zoom-val").textContent = `${e.target.value}%`;
-    });
-    document.getElementById("s-cal-agenda-fontsize").addEventListener("input", e => {
-        document.getElementById("s-cal-agenda-fontsize-val").textContent = `${e.target.value}px`;
-    });
-    document.getElementById("s-note-fontsize").addEventListener("input", e => {
-        document.getElementById("s-note-fontsize-val").textContent = `${e.target.value}px`;
-    });
-    document.getElementById("s-note-opacity").addEventListener("input", e => {
-        document.getElementById("s-note-opacity-val").textContent = `${e.target.value}%`;
-    });
-    document.getElementById("s-note-color").addEventListener("input", e => {
-        // Applied via swatch handler and saveSettings
-    });
-
-    // News live preview
-    document.getElementById("s-news-height").addEventListener("input", e => {
-        document.getElementById("s-news-height-val").textContent = `${e.target.value}px`;
-        document.getElementById("news-ticker").style.height = `${e.target.value}px`;
-    });
-    document.getElementById("s-news-fontsize").addEventListener("input", e => {
-        document.getElementById("s-news-fontsize-val").textContent = `${e.target.value}px`;
-        document.querySelectorAll(".ticker-item").forEach(i => i.style.fontSize = `${e.target.value}px`);
-    });
-    document.getElementById("s-news-speed").addEventListener("input", e => {
-        document.getElementById("s-news-speed-val").textContent = e.target.value;
-    });
-
-    // Settings panel font scale
-    const uiScale = config.display.settingsFontScale || 100;
-    setVal("s-ui-fontscale", uiScale);
-    document.getElementById("s-ui-fontscale-val").textContent = `${uiScale}%`;
-    applySettingsFontScale(uiScale);
-    document.getElementById("s-ui-fontscale").addEventListener("input", e => {
-        document.getElementById("s-ui-fontscale-val").textContent = `${e.target.value}%`;
-        applySettingsFontScale(parseInt(e.target.value));
-    });
-
-    // Add feed button
-    document.getElementById("btn-add-feed").addEventListener("click", () => {
-        config.news.feeds.push("");
-        renderFeeds();
-    });
-
-    // Add stock feed button
-    document.getElementById("btn-add-stock-feed").addEventListener("click", () => {
-        if (!config.stocks) config.stocks = { show: false, height: 36, fontSize: 12, feeds: [] };
-        config.stocks.feeds.push("");
-        renderStockFeeds();
-    });
-
-    // Stock ticker live preview
-    document.getElementById("s-stock-height").addEventListener("input", e => {
-        document.getElementById("s-stock-height-val").textContent = `${e.target.value}px`;
-    });
-    document.getElementById("s-stock-fontsize").addEventListener("input", e => {
-        document.getElementById("s-stock-fontsize-val").textContent = `${e.target.value}px`;
-    });
-
-    // Color swatch click handler (global)
-    document.addEventListener("click", e => {
-        const swatch = e.target.closest(".color-swatch");
-        if (!swatch) return;
-        const row = swatch.closest(".color-swatch-row");
-        const targetId = row.dataset.target;
-        const color = swatch.dataset.color;
-        row.querySelectorAll(".color-swatch").forEach(s => s.classList.remove("active"));
-        swatch.classList.add("active");
-        const input = document.getElementById(targetId);
-        if (input) { input.value = color; input.dispatchEvent(new Event("input", { bubbles: true })); }
-    });
-
-    // Custom color picker in swatch rows
-    document.querySelectorAll(".color-input-mini").forEach(picker => {
-        picker.addEventListener("input", e => {
-            const row = picker.closest(".color-swatch-row");
-            row.querySelectorAll(".color-swatch").forEach(s => s.classList.remove("active"));
-            const targetId = row.dataset.target;
-            const input = document.getElementById(targetId);
-            if (input) { input.value = e.target.value; input.dispatchEvent(new Event("input", { bubbles: true })); }
-        });
-    });
-
-    // Force weather refresh when unit or city changes
-    document.getElementById("s-weather-unit").addEventListener("change", () => {
-        saveSettings();
-        fetchJSON("/api/weather?force=true").then(data => { if (data && !data.error) renderWeather(data); });
-    });
-    document.getElementById("s-weather-city").addEventListener("change", () => {
-        saveSettings();
-        fetchJSON("/api/weather?force=true").then(data => { if (data && !data.error) renderWeather(data); });
-    });
-
-    // Photo effects settings
-    if (!config.effects) config.effects = {...FX_DEFAULTS};
-    setVal("s-fx-blur", config.effects.blur || FX_DEFAULTS.blur);
-    document.getElementById("s-fx-blur-val").textContent = `${config.effects.blur || FX_DEFAULTS.blur}px`;
-    setVal("s-fx-brightness", config.effects.brightness || FX_DEFAULTS.brightness);
-    document.getElementById("s-fx-brightness-val").textContent = `${config.effects.brightness || FX_DEFAULTS.brightness}%`;
-    setVal("s-fx-saturation", config.effects.saturation || FX_DEFAULTS.saturation);
-    document.getElementById("s-fx-saturation-val").textContent = `${config.effects.saturation || FX_DEFAULTS.saturation}%`;
-    setChecked("s-fx-fade", config.effects.fade !== false);
-    setVal("s-fx-fade-intensity", config.effects.fadeIntensity || FX_DEFAULTS.fadeIntensity);
-    document.getElementById("s-fx-fade-val").textContent = `${config.effects.fadeIntensity || FX_DEFAULTS.fadeIntensity}%`;
-    setVal("s-fx-seam", config.effects.seam || FX_DEFAULTS.seam);
-    document.getElementById("s-fx-seam-val").textContent = `${config.effects.seam || FX_DEFAULTS.seam}px`;
-
-    // Effects live preview
-    ["s-fx-blur","s-fx-brightness","s-fx-saturation","s-fx-fade-intensity","s-fx-seam"].forEach(id => {
-        document.getElementById(id).addEventListener("input", e => {
-            const suffix = id.includes("brightness") || id.includes("saturation") || id.includes("fade-intensity") ? "%" : "px";
-            const valEl = document.getElementById(id + "-val") || document.getElementById(id.replace("fade-intensity","fade") + "-val");
-            if (valEl) valEl.textContent = `${e.target.value}${suffix}`;
-        });
-    });
-
-    // Reset effects button
-    document.getElementById("btn-reset-effects").addEventListener("click", e => {
-        e.stopPropagation();
-        config.effects = {...FX_DEFAULTS};
-        setVal("s-fx-blur", FX_DEFAULTS.blur); document.getElementById("s-fx-blur-val").textContent = `${FX_DEFAULTS.blur}px`;
-        setVal("s-fx-brightness", FX_DEFAULTS.brightness); document.getElementById("s-fx-brightness-val").textContent = `${FX_DEFAULTS.brightness}%`;
-        setVal("s-fx-saturation", FX_DEFAULTS.saturation); document.getElementById("s-fx-saturation-val").textContent = `${FX_DEFAULTS.saturation}%`;
-        setChecked("s-fx-fade", FX_DEFAULTS.fade);
-        setVal("s-fx-fade-intensity", FX_DEFAULTS.fadeIntensity); document.getElementById("s-fx-fade-val").textContent = `${FX_DEFAULTS.fadeIntensity}%`;
-        setVal("s-fx-seam", FX_DEFAULTS.seam); document.getElementById("s-fx-seam-val").textContent = `${FX_DEFAULTS.seam}px`;
-        saveSettings();
-        applyPhotoEffects();
-    });
-}
-
-function setVal(id, val) { const el = document.getElementById(id); if (el) el.value = val; }
-function setChecked(id, val) { const el = document.getElementById(id); if (el) el.checked = val; }
-function activateSwatch(targetId, color) {
-    const row = document.querySelector(`.color-swatch-row[data-target="${targetId}"]`);
-    if (!row) return;
-    row.querySelectorAll(".color-swatch").forEach(s => {
-        s.classList.toggle("active", s.dataset.color === color);
-    });
-}
-function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
-
-// ==================== FOLDER BROWSER ====================
-async function openFolderBrowser(startPath) {
-    const data = await fetchJSON(`/api/browse?path=${encodeURIComponent(startPath || "")}`);
-    if (!data) return;
-
-    // Create modal
-    let modal = document.getElementById("folder-browser-modal");
-    if (!modal) {
-        modal = document.createElement("div");
-        modal.id = "folder-browser-modal";
-        modal.style.cssText = "position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.7);z-index:600;display:flex;align-items:center;justify-content:center;";
-        document.body.appendChild(modal);
-    }
-
-    let html = `<div style="background:#1a1a1e;border-radius:16px;border:1px solid rgba(255,255,255,0.1);width:420px;max-height:70vh;display:flex;flex-direction:column;overflow:hidden;">
-        <div style="padding:16px 20px;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;justify-content:space-between;align-items:center;">
-            <div style="font-size:14px;font-weight:600;">Select Folder</div>
-            <button onclick="document.getElementById('folder-browser-modal').remove()" style="background:rgba(255,255,255,0.08);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:12px;">✕</button>
-        </div>
-        <div style="padding:8px 16px;font-size:11px;opacity:0.4;border-bottom:1px solid rgba(255,255,255,0.04);">${data.current || "Drives"}</div>
-        <div style="flex:1;overflow-y:auto;padding:8px;">`;
-
-    if (data.parent && data.current) {
-        html += `<div class="fb-item" data-path="${data.parent}" style="padding:10px 12px;border-radius:8px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:8px;color:rgba(255,255,255,0.5);" onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background=''"><i class="fas fa-arrow-up"></i> ..</div>`;
-    }
-    (data.folders || []).forEach(f => {
-        html += `<div class="fb-item" data-path="${f.path}" style="padding:10px 12px;border-radius:8px;cursor:pointer;font-size:13px;display:flex;align-items:center;gap:8px;" onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background=''"><i class="fas fa-folder" style="color:#fbbc04;"></i> ${f.name}</div>`;
-    });
-    if (!data.folders || !data.folders.length) {
-        html += `<div style="padding:20px;text-align:center;opacity:0.3;font-size:12px;">No subfolders</div>`;
-    }
-
-    html += `</div><div style="padding:12px 16px;border-top:1px solid rgba(255,255,255,0.06);display:flex;gap:8px;justify-content:flex-end;">
-        <button onclick="document.getElementById('folder-browser-modal').remove()" class="btn-secondary btn-sm">Cancel</button>
-        <button id="fb-select" class="btn-primary btn-sm"><i class="fas fa-check"></i> Select This Folder</button>
-    </div></div>`;
-
-    modal.innerHTML = html;
-
-    // Click folder to navigate
-    modal.querySelectorAll(".fb-item").forEach(item => {
-        item.addEventListener("click", () => openFolderBrowser(item.dataset.path));
-    });
-
-    // Select current folder
-    document.getElementById("fb-select").addEventListener("click", () => {
-        document.getElementById("s-photos-path").value = data.current;
-        saveSettings();
-        modal.remove();
-        // Trigger scan
-        fetch("/api/photos/scan", { method: "POST" });
-        setTimeout(loadPhotos, 3000);
-    });
-}
-
-function saveSettings() {
-    config.photos.path = document.getElementById("s-photos-path").value;
-    config.photos.includeSubfolders = document.getElementById("s-photos-subfolders").checked;
-    config.photos.scanInterval = parseInt(document.getElementById("s-photos-scan").value);
-    const si = document.getElementById("s-slide-interval");
-    config.slideshow.intervalMin = parseInt(si.querySelector(".mmss-min").value);
-    config.slideshow.intervalSec = parseInt(si.querySelector(".mmss-sec").value);
-    config.slideshow.transition = document.getElementById("s-slide-transition").value;
-    config.slideshow.shuffle = document.getElementById("s-slide-shuffle").checked;
-    config.slideshow.pairPortraits = document.getElementById("s-slide-pair").checked;
-    config.slideshow.muteVideo = document.getElementById("s-slide-audio").checked;
-    config.clock.show = document.getElementById("s-clock-show").checked;
-    config.clock.position = document.getElementById("s-clock-pos").value;
-    config.clock.fontFamily = document.getElementById("s-clock-font").value;
-    config.clock.fontSize = parseInt(document.getElementById("s-clock-fontsize").value);
-    config.clock.fontWeight = document.getElementById("s-clock-weight").value;
-    config.clock.color = document.getElementById("s-clock-color").value;
-    config.clock.italic = document.getElementById("s-clock-italic").checked;
-    config.clock.format = document.getElementById("s-clock-format").value;
-    config.clock.showSeconds = document.getElementById("s-clock-seconds").checked;
-    config.clock.showDate = document.getElementById("s-clock-date").checked;
-    config.clock.dateFontSize = parseInt(document.getElementById("s-date-fontsize").value);
-    config.clock.dateFormat = document.getElementById("s-date-format").value;
-    config.weather.show = document.getElementById("s-weather-show").checked;
-    config.weather.source = document.getElementById("s-weather-source").value;
-    config.weather.apiKey = document.getElementById("s-weather-apikey").value;
-    config.weather.position = document.getElementById("s-weather-pos").value;
-    config.weather.unit = document.getElementById("s-weather-unit").value;
-    config.weather.city = document.getElementById("s-weather-city").value;
-    config.weather.opacity = parseInt(document.getElementById("s-weather-opacity").value);
-    config.weather.scale = parseInt(document.getElementById("s-weather-scale").value);
-    config.weather.fontScale = parseInt(document.getElementById("s-weather-fontscale").value);
-    config.commute.googleMapsApiKey = document.getElementById("s-commute-apikey").value;
-    config.commute.position = document.getElementById("s-commute-pos").value;
-    config.commute.commute1.enabled = document.getElementById("s-c1-enabled").checked;
-    config.commute.commute1.label = document.getElementById("s-c1-label").value;
-    config.commute.commute1.from = document.getElementById("s-c1-from").value;
-    config.commute.commute1.to = document.getElementById("s-c1-to").value;
-    config.commute.commute1.schedule = document.getElementById("s-c1-schedule").value;
-    config.commute.commute2.enabled = document.getElementById("s-c2-enabled").checked;
-    config.commute.commute2.label = document.getElementById("s-c2-label").value;
-    config.commute.commute2.from = document.getElementById("s-c2-from").value;
-    config.commute.commute2.to = document.getElementById("s-c2-to").value;
-    config.commute.commute2.schedule = document.getElementById("s-c2-schedule").value;
-    config.news.show = document.getElementById("s-news-show").checked;
-    config.news.style = document.getElementById("s-news-style").value;
-    config.news.height = parseInt(document.getElementById("s-news-height").value);
-    config.news.fontSize = parseInt(document.getElementById("s-news-fontsize").value);
-    config.news.speed = document.getElementById("s-news-speed").value;
-    config.news.font = document.getElementById("s-news-font").value;
-    config.music.show = document.getElementById("s-music-show").checked;
-    config.music.position = document.getElementById("s-music-pos").value;
-    config.music.youtubeApiKey = document.getElementById("s-music-apikey").value;
-    // Stocks
-    if (!config.stocks) config.stocks = { show: false, height: 36, fontSize: 12, feeds: [] };
-    config.stocks.show = document.getElementById("s-stock-show").checked;
-    config.stocks.height = parseInt(document.getElementById("s-stock-height").value);
-    config.stocks.fontSize = parseInt(document.getElementById("s-stock-fontsize").value);
-    const stockFeedInputs = document.querySelectorAll("#stock-feeds-container .feed-entry input");
-    config.stocks.feeds = Array.from(stockFeedInputs).map(i => i.value.trim()).filter(v => v);
-    config.notes.overlayFont = document.getElementById("s-note-font").value;
-    config.notes.overlayFontSize = parseInt(document.getElementById("s-note-fontsize").value);
-    config.notes.overlayColor = document.getElementById("s-note-color").value;
-    config.notes.overlayWeight = document.getElementById("s-note-weight").value;
-    config.notes.overlayItalic = document.getElementById("s-note-italic").checked;
-    config.notes.overlayWidth = parseInt(document.getElementById("s-note-width").value);
-    config.notes.overlayOpacity = parseInt(document.getElementById("s-note-opacity").value);
-    config.notes.overlayPosition = document.getElementById("s-note-pos").value;
-    config.calendar.daysToShow = parseInt(document.getElementById("s-cal-days").value);
-    config.calendar.embedUrl = document.getElementById("s-cal-embed").value;
-    config.calendar.zoom = parseInt(document.getElementById("s-cal-zoom").value);
-    config.calendar.agendaFontSize = parseInt(document.getElementById("s-cal-agenda-fontsize").value);
-    // Voice
-    if (!config.voice) config.voice = {};
-    config.voice.enabled = document.getElementById("s-voice-enabled").checked;
-    config.voice.geminiApiKey = document.getElementById("s-voice-apikey").value;
-    config.voice.model = document.getElementById("s-voice-model").value;
-    config.voice.warmTimeout = parseInt(document.getElementById("s-voice-timeout").value);
-    config.display.showPhotoInfo = document.getElementById("s-disp-photoinfo").checked;
-    config.display.showProgressBar = document.getElementById("s-disp-progress").checked;
-    config.display.overlayTheme = document.getElementById("s-disp-theme").value;
-    config.display.autoHide = document.getElementById("s-disp-autohide").checked;
-    config.display.autoCycle = document.getElementById("s-disp-autocycle").checked;
-    const cs = document.getElementById("s-cycle-show");
-    config.display.cycleShowMin = parseInt(cs.querySelector(".mmss-min").value);
-    config.display.cycleShowSec = parseInt(cs.querySelector(".mmss-sec").value);
-    const ch = document.getElementById("s-cycle-hide");
-    config.display.cycleHideMin = parseInt(ch.querySelector(".mmss-min").value);
-    config.display.cycleHideSec = parseInt(ch.querySelector(".mmss-sec").value);
-    config.display.burnInProtection = document.getElementById("s-disp-burnin").checked;
-    config.display.screenSchedule = document.getElementById("s-disp-schedule").value;
-    config.display.weekdayOn = document.getElementById("s-wd-on").value;
-    config.display.weekdayOff = document.getElementById("s-wd-off").value;
-    config.display.weekendOn = document.getElementById("s-we-on").value;
-    config.display.weekendOff = document.getElementById("s-we-off").value;
-    config.display.settingsFontScale = parseInt(document.getElementById("s-ui-fontscale").value);
-
-    // Save feeds
-    const feedInputs = document.querySelectorAll("#feeds-container .feed-entry input");
-    config.news.feeds = Array.from(feedInputs).map(i => i.value.trim()).filter(v => v);
-
-    // Photo effects
-    if (!config.effects) config.effects = {};
-    config.effects.blur = parseInt(document.getElementById("s-fx-blur").value);
-    config.effects.brightness = parseInt(document.getElementById("s-fx-brightness").value);
-    config.effects.saturation = parseInt(document.getElementById("s-fx-saturation").value);
-    config.effects.fade = document.getElementById("s-fx-fade").checked;
-    config.effects.fadeIntensity = parseInt(document.getElementById("s-fx-fade-intensity").value);
-    config.effects.seam = parseInt(document.getElementById("s-fx-seam").value);
-
-    applyConfig();
-    applyPhotoEffects();
-    fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) });
-
-    // Live-apply widgets
-    loadWeather();
-    loadNews(true);
-    loadStocks(true);
-    loadCommute();
-    // Apply mute to currently playing videos
-    document.querySelectorAll("video").forEach(v => v.muted = config.slideshow.muteVideo !== false);
-    if (config.music.show) document.getElementById("music-widget").style.display = "";
-    else document.getElementById("music-widget").style.display = "none";
-    applyNoteOverlayStyle();
-    startSlideshow();
-}
-
-function renderFeeds() {
-    const container = document.getElementById("feeds-container");
-    container.innerHTML = "";
-    config.news.feeds.forEach((url, i) => {
-        const div = document.createElement("div");
-        div.className = "feed-entry";
-        div.innerHTML = `<input type="text" value="${escapeHTML(url)}" placeholder="RSS feed URL"><button class="feed-remove" data-idx="${i}"><i class="fas fa-times"></i></button>`;
-        div.querySelector(".feed-remove").addEventListener("click", () => { config.news.feeds.splice(i, 1); renderFeeds(); saveSettings(); });
-        container.appendChild(div);
-    });
-}
-
-function renderStockFeeds() {
-    const container = document.getElementById("stock-feeds-container");
-    if (!container) return;
-    container.innerHTML = "";
-    (config.stocks.feeds || []).forEach((url, i) => {
-        const div = document.createElement("div");
-        div.className = "feed-entry";
-        div.innerHTML = `<input type="text" value="${escapeHTML(url)}" placeholder="Stock RSS feed URL"><button class="feed-remove"><i class="fas fa-times"></i></button>`;
-        div.querySelector(".feed-remove").addEventListener("click", () => { config.stocks.feeds.splice(i, 1); renderStockFeeds(); saveSettings(); });
-        container.appendChild(div);
-    });
-}
-
-function populateMMSS(containerId, minVal, secVal) {
-    const container = document.getElementById(containerId);
-    const minSel = container.querySelector(".mmss-min");
-    const secSel = container.querySelector(".mmss-sec");
-    for (let i = 0; i <= 60; i++) { const o = document.createElement("option"); o.value = i; o.textContent = i.toString().padStart(2, "0"); if (i === minVal) o.selected = true; minSel.appendChild(o); }
-    [0,5,10,15,20,30,45].forEach(s => { const o = document.createElement("option"); o.value = s; o.textContent = s.toString().padStart(2, "0"); if (s === secVal) o.selected = true; secSel.appendChild(o); });
-}
-
-function populateTimeDropdowns() {
-    const times = [];
-    for (let h = 5; h <= 23; h++) { for (let m = 0; m < 60; m += 30) { const hr = h > 12 ? h - 12 : h; const ampm = h >= 12 ? "PM" : "AM"; times.push(`${hr}:${m.toString().padStart(2,"0")} ${ampm}`); } }
-    times.push("12:00 AM", "12:30 AM");
-    ["s-wd-on","s-wd-off","s-we-on","s-we-off"].forEach(id => {
-        const sel = document.getElementById(id);
-        const defaultVal = id === "s-wd-on" ? config.display.weekdayOn : id === "s-wd-off" ? config.display.weekdayOff : id === "s-we-on" ? config.display.weekendOn : config.display.weekendOff;
-        times.forEach(t => { const o = document.createElement("option"); o.value = t; o.textContent = t; if (t === defaultVal) o.selected = true; sel.appendChild(o); });
-    });
-}
-
-// ==================== VIRTUAL KEYBOARD ====================
+// ==================== VIRTUAL KEYBOARD (wall notes) ====================
 let vkbTarget = null;
 let vkbShift = false;
 
@@ -1958,10 +1299,6 @@ function setupVirtualKeyboard() {
         vkbTarget.dispatchEvent(new Event("change", { bubbles: true }));
         preview.textContent = vkbTarget.value;
 
-        // Trigger autocomplete if applicable
-        if (vkbTarget.dataset.autocomplete && vkbTarget.value.length >= 2) {
-            triggerAutocomplete(vkbTarget);
-        }
     }
 
     function showVKB(input) {
@@ -1969,8 +1306,6 @@ function setupVirtualKeyboard() {
         preview.textContent = input.value;
         label.textContent = (input.placeholder || input.id || "Input") + ":";
         overlay.style.display = "block";
-        // Hide any open autocomplete
-        hideAutocomplete();
     }
 
     function hideVKB() {
@@ -1981,7 +1316,6 @@ function setupVirtualKeyboard() {
         }
         vkbTarget = null;
         vkbShift = false;
-        hideAutocomplete();
     }
 
     document.addEventListener("focusin", e => {
@@ -2039,93 +1373,6 @@ function setupVirtualKeyboard() {
     overlay.addEventListener("click", e => { if (e.target === overlay) hideVKB(); });
 }
 
-// ==================== AUTOCOMPLETE ====================
-let acDebounce = null;
-let acDropdown = null;
-let acJustSelected = false;
-
-function triggerAutocomplete(input) {
-    if (acJustSelected) { acJustSelected = false; return; }
-    clearTimeout(acDebounce);
-    acDebounce = setTimeout(async () => {
-        const type = input.dataset.autocomplete;
-        const q = input.value.trim();
-        if (q.length < 2) { hideAutocomplete(); return; }
-
-        const url = type === "city" ? `/api/autocomplete/city?q=${encodeURIComponent(q)}` : `/api/autocomplete/address?q=${encodeURIComponent(q)}`;
-        const data = await fetchJSON(url);
-        if (!data || !data.results || !data.results.length) { hideAutocomplete(); return; }
-
-        showAutocompleteDropdown(data.results, input);
-    }, 300);
-}
-
-function showAutocompleteDropdown(results, input) {
-    hideAutocomplete();
-    acDropdown = document.createElement("div");
-    acDropdown.id = "ac-dropdown";
-    acDropdown.style.cssText = `position:fixed;z-index:550;background:rgba(30,30,36,0.98);border:1px solid rgba(255,255,255,0.1);border-radius:10px;overflow:hidden;max-height:200px;overflow-y:auto;min-width:250px;`;
-
-    // Position: if VKB is open, show above VKB. Otherwise show below the input field.
-    const vkbOverlay = document.getElementById("vkb-overlay");
-    if (vkbOverlay && vkbOverlay.style.display !== "none") {
-        const vkb = document.getElementById("vkb");
-        const vkbRect = vkb.getBoundingClientRect();
-        acDropdown.style.bottom = `${window.innerHeight - vkbRect.top + 8}px`;
-        acDropdown.style.left = `${vkbRect.left}px`;
-        acDropdown.style.width = `${Math.min(vkbRect.width, 400)}px`;
-    } else {
-        const rect = input.getBoundingClientRect();
-        acDropdown.style.top = `${rect.bottom + 4}px`;
-        acDropdown.style.left = `${rect.left}px`;
-        acDropdown.style.width = `${Math.max(rect.width, 250)}px`;
-    }
-
-    results.forEach(r => {
-        const item = document.createElement("div");
-        item.textContent = r;
-        item.style.cssText = "padding:10px 14px;font-size:13px;cursor:pointer;transition:background 0.15s;border-bottom:1px solid rgba(255,255,255,0.04);";
-        item.addEventListener("mouseover", () => item.style.background = "rgba(255,255,255,0.08)");
-        item.addEventListener("mouseout", () => item.style.background = "");
-        item.addEventListener("click", e => {
-            e.stopPropagation();
-            acJustSelected = true;
-            input.value = r;
-            document.getElementById("vkb-preview").textContent = r;
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-            input.dispatchEvent(new Event("change", { bubbles: true }));
-            hideAutocomplete();
-        });
-        acDropdown.appendChild(item);
-    });
-
-    document.body.appendChild(acDropdown);
-}
-
-function hideAutocomplete() {
-    if (acDropdown) { acDropdown.remove(); acDropdown = null; }
-}
-
-// Hide autocomplete when clicking outside or blurring the field
-document.addEventListener("click", e => {
-    if (acDropdown && !e.target.closest("#ac-dropdown") && !e.target.closest("[data-autocomplete]")) {
-        hideAutocomplete();
-    }
-});
-document.addEventListener("focusout", e => {
-    if (e.target.dataset && e.target.dataset.autocomplete) {
-        // Small delay to allow clicking a dropdown item
-        setTimeout(hideAutocomplete, 200);
-    }
-});
-
-// Also trigger autocomplete from regular keyboard typing on marked fields
-document.addEventListener("input", e => {
-    if (e.target.dataset && e.target.dataset.autocomplete && e.target.value.length >= 2) {
-        triggerAutocomplete(e.target);
-    }
-});
-
 // ==================== YOUTUBE MUSIC PLAYER ====================
 let ytPlayer = null;
 let ytReady = false;
@@ -2159,7 +1406,7 @@ function onYouTubeIframeAPIReady() {
         height: "1", width: "1",
         playerVars: { autoplay: 1, controls: 0, origin: window.location.origin },
         events: {
-            onReady: () => { ytReady = true; },
+            onReady: () => { ytReady = true; if (ytPending) { const it = ytPending; ytPending = null; playYTVideo(it); } },
             onStateChange: (e) => {
                 const playBtn = document.getElementById("music-play-btn");
                 if (!playBtn) return;
@@ -2225,8 +1472,9 @@ function playNextInQueue() {
     updateUpNext();
 }
 
+let ytPending = null;
 function playYTVideo(item) {
-    if (!ytPlayer || !ytReady) return;
+    if (!ytPlayer || !ytReady) { ytPending = item; FD.ensureYouTube(); return; }
     ytPlayer.loadVideoById(item.videoId);
     document.getElementById("music-title-display").textContent = item.title || "Playing";
     document.getElementById("music-artist-display").textContent = item.channel || "";
@@ -2251,6 +1499,7 @@ function updateUpNext() {
 }
 
 async function searchAndPlayMusic(query) {
+    FD.ensureYouTube();
     const results = await fetchJSON(`/api/youtube/search?q=${encodeURIComponent(query)}`);
     if (!results || !results.results || !results.results.length) {
         speakText("Sorry, I couldn't find that song.");
@@ -2328,8 +1577,8 @@ function setupMusicWidget() {
                 const data = await fetchJSON(`/api/youtube/search?q=${encodeURIComponent(q)}`);
                 if (!data || !data.results) return;
                 searchResults.innerHTML = data.results.map(r =>
-                    `<div class="music-result-item" data-vid="${r.videoId}" data-title="${escapeHTML(r.title)}" data-channel="${escapeHTML(r.channel)}">
-                        <div class="music-result-art">${r.thumbnail ? `<img src="${r.thumbnail}" style="width:32px;height:32px;border-radius:6px;object-fit:cover;">` : "🎵"}</div>
+                    `<div class="music-result-item" data-vid="${escapeHTML(r.videoId)}" data-title="${escapeHTML(r.title)}" data-channel="${escapeHTML(r.channel)}">
+                        <div class="music-result-art">${/^https:\/\//.test(r.thumbnail || "") ? `<img src="${escapeHTML(r.thumbnail)}" alt="" style="width:40px;height:40px;border-radius:6px;object-fit:cover;">` : "🎵"}</div>
                         <div class="music-result-info"><div class="music-result-title">${escapeHTML(r.title)}</div><div class="music-result-artist">${escapeHTML(r.channel)}</div></div>
                     </div>`
                 ).join("");
@@ -2580,13 +1829,5 @@ function executeVoiceAction(result) {
     }
 }
 
-// ==================== IP ADDRESS ====================
-async function getLocalIP() {
-    try {
-        const r = await fetch("/api/status");
-        document.getElementById("about-ip").textContent = window.location.hostname;
-    } catch {}
-}
-
 // ==================== START ====================
-document.addEventListener("DOMContentLoaded", () => { init(); getLocalIP(); });
+document.addEventListener("DOMContentLoaded", () => { init(); });

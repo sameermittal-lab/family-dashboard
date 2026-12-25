@@ -8,6 +8,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -27,14 +28,25 @@ from fdtest import UNSAFE_HEADERS, example_config, write_config  # noqa: E402
 netguard.install()
 
 
+def _wait_for_background_work():
+    photos = sys.modules.get("dashboard.photos")
+    if photos and photos._scan_lock.acquire(timeout=15):
+        photos._scan_lock.release()
+
+
 def _reset_home():
+    _wait_for_background_work()
     for child in TEST_HOME.iterdir():
         if child.name == "logs":
             continue
         if child.is_dir():
-            shutil.rmtree(child)
+            for _ in range(5):
+                shutil.rmtree(child, ignore_errors=True)
+                if not child.exists():
+                    break
+                time.sleep(0.1)
         else:
-            child.unlink()
+            child.unlink(missing_ok=True)
     for d in ("cache", "logs", "run"):
         (TEST_HOME / d).mkdir(exist_ok=True)
 

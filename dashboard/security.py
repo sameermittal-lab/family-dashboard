@@ -130,7 +130,10 @@ def init_app(app, extra_hosts=lambda: (), on_remote_request=None):
         for k, v in HEADERS.items():
             resp.headers.setdefault(k, v)
         path = request.path
-        if path.startswith("/api/") or path.startswith("/health/") or path.startswith("/oauth/"):
+        if path.startswith("/api/photo/") and resp.status_code == 200:
+            # Display copies are cached by the wall browser so photos keep showing offline.
+            resp.headers["Cache-Control"] = "private, max-age=86400"
+        elif path.startswith("/api/") or path.startswith("/health/") or path.startswith("/oauth/"):
             resp.headers["Cache-Control"] = "no-store"
         else:
             resp.headers.setdefault("Cache-Control", "no-cache")

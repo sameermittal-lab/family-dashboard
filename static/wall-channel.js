@@ -42,7 +42,7 @@
             else { config = fresh; applyConfig(); applyPhotoEffects(); loadWeather(); loadNews(true); loadStocks(true); loadCommute(); }
         },
         notes_changed: () => loadNotes(),
-        photos_changed: () => loadPhotos(),
+        photos_changed: () => { FD.badPhotos.clear(); return loadPhotos(); },
     };
 
     async function reloadWhenReady() {
@@ -64,6 +64,15 @@
 
     async function poll() {
         try {
+            if (bootId === null) {
+                // First poll after the page loads: start from the newest command so a fresh
+                // page never replays taps that were meant for the page it replaced.
+                const r0 = await fetch("/api/display/commands?after=0&wait=0", { cache: "no-store" });
+                if (!r0.ok) throw new Error(`HTTP ${r0.status}`);
+                const b0 = await r0.json();
+                bootId = b0.boot_id;
+                after = b0.seq || 0;
+            }
             const r = await fetch(`/api/display/commands?after=${after}&wait=25`, { cache: "no-store" });
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
             const body = await r.json();
