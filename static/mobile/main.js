@@ -38,7 +38,9 @@ async function heartbeat() {
     conn.dataset.state = "down";
     text.textContent = "Reconnecting…";
     const b = document.getElementById("banner");
-    b.textContent = "Cannot reach the dashboard. If you are away from home, check that Tailscale is on.";
+    b.textContent = embedded
+      ? "Cannot reach the dashboard service. It may be restarting; this panel reconnects automatically."
+      : "Cannot reach the dashboard. If you are away from home, check that Tailscale is on.";
     b.hidden = false;
   }
 }
