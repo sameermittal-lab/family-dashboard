@@ -53,6 +53,13 @@ Describe 'configure-kiosk.ps1' {
     }
 }
 
+Describe 'supervisor scalar collections' {
+    It 'wraps browser-process results before reading Count' {
+        $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'windows' 'supervisor.ps1') -Raw
+        $text | Should -Match '\$procs\s*=\s*@\(Get-OwnBrowser\)'
+    }
+}
+
 Describe 'bootstrap installer' {
     BeforeAll {
         $script:BootstrapText = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'windows' 'bootstrap.ps1') -Raw

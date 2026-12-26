@@ -200,7 +200,7 @@ function Watch-Browser {
     $now = Get-Date
     if (($now - $W.LastScan).TotalSeconds -lt 5) { return }
     $W.LastScan = $now
-    $procs = Get-OwnBrowser
+    $procs = @(Get-OwnBrowser)
     $W.Pids = @($procs | ForEach-Object { $_.ProcessId })
     if ($procs.Count -eq 0) {
         if ($W.State -eq 'running') { $W.State = 'stopped'; Register-BrowserFailure 'browser exited' }
