@@ -248,6 +248,24 @@ _V3_OBSOLETE_NEWS_FEEDS = [
     "https://feeds.a.dj.com/rss/RSSWorldNews.xml",
 ]
 
+# Schema v4 briefly shipped four replacement feeds. Some earlier installs also
+# carried this exact six-feed WSJ/CNBC list. Both can move safely to the expanded
+# live defaults; every other list is treated as a family customisation.
+_V4_DEFAULT_NEWS_FEEDS = [
+    "https://feeds.bbci.co.uk/news/world/rss.xml",
+    "https://feeds.npr.org/1001/rss.xml",
+    "https://www.seattletimes.com/feed/",
+    "https://techcrunch.com/feed/",
+]
+_LEGACY_SIX_NEWS_FEEDS = [
+    "https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml",
+    "https://feeds.a.dj.com/rss/RSSWorldNews.xml",
+    "https://feeds.a.dj.com/rss/RSSMarketsMain.xml",
+    "https://feeds.a.dj.com/rss/RSSWSJD.xml",
+    "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258",
+    "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
+]
+
 
 def _v2_to_v3(raw):
     """Themes, density, widget visibility and the combined layout."""
@@ -280,11 +298,22 @@ def _v3_to_v4(raw):
     log.info(f"CONFIG v4: retired default news feeds replaced={replaced}")
 
 
+def _v4_to_v5(raw):
+    """Expand known shipped feed lists with current CNBC, WSJ and NYT URLs."""
+    news = raw.get("news")
+    feeds = news.get("feeds") if isinstance(news, dict) else None
+    replaced = feeds in (_V4_DEFAULT_NEWS_FEEDS, _LEGACY_SIX_NEWS_FEEDS)
+    if replaced:
+        news["feeds"] = copy.deepcopy(_defaults()["news"]["feeds"])
+    log.info(f"CONFIG v5: expanded default news feeds replaced={replaced}")
+
+
 def _migrate(raw):
     """Bring an older file up to CONFIG_SCHEMA_VERSION. Returns True when raw changed.
     v1 -> v2 moves credentials to the store; v2 -> v3 adds themes and the combined
-    layout; v3 -> v4 replaces only the retired shipped news-feed pair. The file as
-    it was before each step is kept in config-backups/config.pre-v<N>.json."""
+    layout; v3 -> v4 replaces the retired shipped WSJ pair; v4 -> v5 expands known
+    shipped lists with current CNBC, WSJ and NYT URLs. The file as it was before
+    each step is kept in config-backups/config.pre-v<N>.json."""
     version = raw.get("schemaVersion", 1)
     if not isinstance(version, int) or version >= CONFIG_SCHEMA_VERSION:
         return False
@@ -307,7 +336,13 @@ def _migrate(raw):
         if not changed:
             _keep_original(3)
         _v3_to_v4(raw)
-        raw["schemaVersion"] = 4
+        raw["schemaVersion"] = version = 4
+        changed = True
+    if version < 5:
+        if not changed:
+            _keep_original(4)
+        _v4_to_v5(raw)
+        raw["schemaVersion"] = 5
         changed = True
     return changed
 

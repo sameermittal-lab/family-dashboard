@@ -96,9 +96,10 @@ theme, density and widget switches. The old *Auto / Dark / Light* overlay theme
 becomes *Automatic*, *Museum Black* or *Ink & Paper*. Weather and pinned notes
 move to the combined layout only if they were still at the old default spots;
 positions you chose are kept. To get the recommended layout later, tap *Use the
-recommended layout* on the phone. If the news feeds are still the retired WSJ
-pair that shipped with 2.1, the upgrade replaces them with live BBC World, NPR
-News, The Seattle Times and TechCrunch feeds; a list you edited is kept.
+recommended layout* on the phone. If the news feeds still match a known shipped
+list, the upgrade replaces retired WSJ URLs and expands the defaults to BBC,
+NPR, The Seattle Times, TechCrunch, The New York Times, current WSJ feeds and
+CNBC; a list you edited is kept.
 
 ## API keys (all optional)
 

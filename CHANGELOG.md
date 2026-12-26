@@ -30,10 +30,12 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   the wall changes locally or from another phone.
 - News refresh and ticker movement are independent: RSS checks happen in the
   background, unchanged articles no longer restart the animation, and cross-feed
-  duplicate headlines collapse to one. The retired WSJ defaults are replaced by
-  live BBC World, NPR News, The Seattle Times and TechCrunch feeds unless the
-  family customised the feed list. `/api/news` and the logs report article and
-  per-source counts. Each loop now moves the complete article-set width before
+  duplicate headlines collapse to one. The 40-story cap reserves an equal base
+  share for each active feed before filling remaining slots by recency, so one
+  busy publisher cannot crowd out the others. Known shipped lists are upgraded
+  to live BBC, NPR, The Seattle Times, TechCrunch, The New York Times, current
+  WSJ and CNBC feeds; a family-customised list is preserved. `/api/news` and the
+  logs report article and per-source counts. Each loop now moves the complete article-set width before
   rewinding; the previous percentage transform measured the visible track and
   could repeat the first headlines without ever reaching later ones. A short
   article set also occupies one full ticker width before repeating, so a
@@ -75,6 +77,9 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
 - Schema v4 replaces only the exact retired shipped WSJ feed pair and keeps a
   direct v3 upgrade in `config-backups/config.pre-v4.json`. Custom feeds stay
   unchanged.
+- Schema v5 expands the known four- and six-feed shipped lists with current WSJ,
+  CNBC and New York Times URLs, keeps a direct v4 backup in
+  `config-backups/config.pre-v5.json`, and preserves every other list.
 
 ### Existing-PC setup
 - `setup.bat` now checks Python, Git, Chrome/Edge and Tailscale, skips usable

@@ -127,6 +127,17 @@ def _entry_ts(entry):
 
 
 def _source_name(feed, url):
+    for marker, name in (
+        ("feeds.bbci.co.uk/", "BBC World"),
+        ("feeds.npr.org/", "NPR News"),
+        ("seattletimes.com/", "Seattle Times"),
+        ("techcrunch.com/", "TechCrunch"),
+        ("rss.nytimes.com/", "NYT World"),
+        ("id=20910258", "CNBC Economy"),
+        ("id=100003114", "CNBC Top News"),
+    ):
+        if marker in url:
+            return name
     source = plain_text(feed.feed.get("title", "News"), 60) or "News"
     if "WSJ" in source or "Wall Street" in source:
         for marker, name in (("WorldNews", "WSJ World"), ("Markets", "WSJ Markets"), ("RSSWSJD", "WSJ Tech"), ("USBusiness", "WSJ Business")):
@@ -153,6 +164,22 @@ def _download_feed(url, service):
             raise ValueError("feed too large")
     _feed_state[url] = {k: v for k, v in (("etag", r.headers.get("ETag")), ("modified", r.headers.get("Last-Modified"))) if v}
     return feedparser.parse(body)
+
+
+def _balanced_feed_cap(items, cap):
+    """Keep every active feed represented, then fill remaining slots by recency."""
+    if len(items) <= cap:
+        return items
+    by_feed = {}
+    for article in items:
+        by_feed.setdefault(article.get("_feed"), []).append(article)
+    per_feed = max(1, cap // len(by_feed))
+    selected = {id(article) for feed_items in by_feed.values() for article in feed_items[:per_feed]}
+    for article in items:
+        if len(selected) >= cap:
+            break
+        selected.add(id(article))
+    return [article for article in items if id(article) in selected][:cap]
 
 
 def fetch_news(feeds):
@@ -199,7 +226,7 @@ def fetch_news(feeds):
         if link_key:
             seen_links.add(link_key)
         unique.append(article)
-    final = unique[:NEWS_CAP]
+    final = _balanced_feed_cap(unique, NEWS_CAP)
     if final:
         news_cache.update(articles=final, lastFetch=now, error=None if failures < len(feeds) else "all feeds failed")
     else:

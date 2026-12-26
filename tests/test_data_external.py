@@ -5,7 +5,7 @@ import requests
 from fakes import FakeResponse, rss
 from fdtest import example_config, write_config
 
-from dashboard import feeds, gcal, telemetry
+from dashboard import config_store, feeds, gcal, telemetry
 
 WEATHER = {"current_weather": {"temperature": 51, "weathercode": 3, "windspeed": 4}, "daily": {"time": ["2026-12-25"]}}
 
@@ -56,6 +56,29 @@ def test_news_titles_are_plain_text_and_links_safe(home, monkeypatch):
     assert {a["link"] for a in articles} == {"", "https://news.test/a"}
 
 
+@pytest.mark.parametrize(("url", "feed_title", "expected"), [
+    ("https://feeds.bbci.co.uk/news/world/rss.xml", "BBC News", "BBC World"),
+    ("https://feeds.npr.org/1001/rss.xml", "NPR Topics: News", "NPR News"),
+    ("https://www.seattletimes.com/feed/", "The Seattle Times The Seattle Times", "Seattle Times"),
+    ("https://rss.nytimes.com/services/xml/rss/nyt/World.xml", "NYT > World News", "NYT World"),
+    ("https://feeds.content.dowjones.io/public/rss/RSSWorldNews", "WSJ.com: World News", "WSJ World"),
+    ("https://search.cnbc.com/rs/search/combinedcms/view.xml?id=100003114", "US Top News and Analysis", "CNBC Top News"),
+])
+def test_news_sources_have_clean_names(url, feed_title, expected):
+    parsed = feeds.feedparser.parse(rss([], title=feed_title))
+    assert feeds._source_name(parsed, url) == expected
+
+
+def test_news_cap_keeps_each_active_feed_represented():
+    articles = ([{"_feed": "a", "title": f"A{n}"} for n in range(10)]
+                + [{"_feed": "b", "title": f"B{n}"} for n in range(4)]
+                + [{"_feed": "c", "title": f"C{n}"} for n in range(4)])
+    selected = feeds._balanced_feed_cap(articles, 6)
+    assert [a["_feed"] for a in selected].count("a") == 2
+    assert [a["_feed"] for a in selected].count("b") == 2
+    assert [a["_feed"] for a in selected].count("c") == 2
+
+
 def test_news_deduplicates_cross_feed_titles_and_keeps_stable_order(home, monkeypatch):
     now = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
     feed_a = rss([("Markets rally", "https://n.test/shared", now), ("Unique A", "https://n.test/a", now)])
@@ -83,7 +106,7 @@ def test_news_route_reports_article_and_source_counts(home, monkeypatch, client)
     body = client.get("/api/news").get_json()
     assert body["articleCount"] == len(body["articles"]) == len(articles) == 3
     assert body["sourceCounts"] == {"Test Feed": 3}
-    assert body["feedCount"] == 4
+    assert body["feedCount"] == len(example_config()["news"]["feeds"])
 
 
 def test_news_feed_failure_keeps_previous_articles(home, monkeypatch):
@@ -102,6 +125,11 @@ def test_oversized_feed_is_refused(home, monkeypatch):
 
 
 def test_news_route_never_blocks_on_fetch(client, monkeypatch):
+    cfg = example_config()
+    cfg["news"]["feeds"] = ["https://feed.test/rss"]
+    write_config(cfg)
+    config_store.reset_for_tests()
+
     def slow(*a, **k):
         time.sleep(2)
         raise requests.Timeout()

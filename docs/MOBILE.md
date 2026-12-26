@@ -108,12 +108,17 @@ screen-off behaviour. The phone's *Wake for 1 hour* control works in either mode
 **News ticker**: *Check sources every* controls only how often the PC downloads
 RSS updates. *Scroll speed* controls only movement in pixels per second. Checking
 feeds no longer resets an unchanged ticker, so headlines already in motion keep
-their position. Duplicate stories from multiple feeds are collapsed to one.
+their position. Duplicate stories from multiple feeds are collapsed to one. When
+more than 40 stories are available, each active feed gets an equal base share
+before the remaining slots are filled by recency, so one busy source cannot
+crowd out the others.
 The wall checks its local cache every minute and adopts a changed article list
-when a background refresh finishes. The default sources are BBC World, NPR News,
-The Seattle Times and TechCrunch; an upgrade replaces the retired shipped WSJ
-pair only when it was never customised. `/api/news` reports `articleCount`,
-`sourceCounts` and `feedCount`, and the same count appears in the `NEWS` log line.
+when a background refresh finishes. The default sources are BBC, NPR, The
+Seattle Times, TechCrunch, The New York Times, current WSJ World, Business,
+Markets and Technology feeds, and CNBC Economy and Top News. An upgrade replaces
+only known shipped lists; a list the family edited is kept. `/api/news` reports
+`articleCount`, `sourceCounts` and `feedCount`, and the same count appears in the
+`NEWS` log line.
 Each loop now travels the full article-set width before rewinding; the old CSS
 percentage measured the visible track instead, which could replay the first few
 headlines without reaching the rest. A short article set also gets one full

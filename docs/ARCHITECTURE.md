@@ -166,6 +166,11 @@ changed).
   list still exactly matches the old shipped default. BBC World, NPR News,
   The Seattle Times and TechCrunch become the defaults. A custom feed list is
   never changed. A direct v3 upgrade keeps `config-backups\config.pre-v4.json`.
+- Schema v5 expands either the v4 four-feed default or the known legacy six-feed
+  WSJ/CNBC list to include The New York Times, current Dow Jones WSJ World,
+  Business, Markets and Technology URLs, and CNBC Economy and Top News. Every
+  other list is preserved. A direct v4 upgrade keeps
+  `config-backups\config.pre-v5.json`.
 - Rolling back to v1 code: stop the dashboard, copy
   `config-backups\config.pre-v2.json` over `config.json` (it has your keys), then
   start the old version. Rolling back to 2.0 needs no file change: 2.0 reads a

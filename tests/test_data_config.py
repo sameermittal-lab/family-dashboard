@@ -227,10 +227,25 @@ def test_v3_to_v4_replaces_only_retired_default_news_feeds(home):
 
     loaded = config_store.load()
 
-    assert loaded["schemaVersion"] == 4
+    assert loaded["schemaVersion"] == CONFIG_SCHEMA_VERSION
     assert loaded["news"]["feeds"] == example_config()["news"]["feeds"]
     pre = json.loads((home / "config-backups" / "config.pre-v4.json").read_text())
     assert pre["news"]["feeds"] == list(config_store._V3_OBSOLETE_NEWS_FEEDS)
+
+
+@pytest.mark.parametrize("old_feeds", [config_store._V4_DEFAULT_NEWS_FEEDS, config_store._LEGACY_SIX_NEWS_FEEDS])
+def test_v4_to_v5_expands_known_news_feed_lists(home, old_feeds):
+    cfg = example_config()
+    cfg["schemaVersion"] = 4
+    cfg["news"]["feeds"] = list(old_feeds)
+    write_config(cfg)
+
+    loaded = config_store.load()
+
+    assert loaded["schemaVersion"] == CONFIG_SCHEMA_VERSION
+    assert loaded["news"]["feeds"] == example_config()["news"]["feeds"]
+    pre = json.loads((home / "config-backups" / "config.pre-v5.json").read_text())
+    assert pre["news"]["feeds"] == list(old_feeds)
 
 
 def test_v3_to_v4_keeps_custom_news_feeds(home):
@@ -257,6 +272,7 @@ def test_v1_goes_through_all_migrations(home):
     assert (home / "config-backups" / "config.pre-v2.json").exists()
     assert not (home / "config-backups" / "config.pre-v3.json").exists(), "the v1 original is the only backup needed"
     assert not (home / "config-backups" / "config.pre-v4.json").exists()
+    assert not (home / "config-backups" / "config.pre-v5.json").exists()
 
 
 def test_theme_and_density_validation(client, unsafe_headers):
