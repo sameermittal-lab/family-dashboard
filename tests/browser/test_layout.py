@@ -151,6 +151,37 @@ def test_news_refresh_does_not_restart_scroll_and_speed_is_independent(open_page
         _post(full_server, "/api/config", {"news": {"refreshInterval": 15, "speed": 150}})
 
 
+def test_all_news_visual_settings_apply_live(open_page, full_server):
+    wall, probe = _full_wall(open_page, full_server)
+    ticker = wall.locator("#news-ticker")
+    content = wall.locator("#ticker-content")
+    try:
+        _post(full_server, "/api/config", {"news": {"show": True, "style": "ticker", "position": "top",
+                                                            "height": 80, "fontSize": 30, "speed": 75, "font": "Lora"}})
+        wait_for(lambda: wall.evaluate("() => config.news.height") == 80, page=wall)
+        wait_for(lambda: abs(ticker.bounding_box()["height"] - 80) < 1, page=wall)
+        assert wall.evaluate("() => getComputedStyle(document.getElementById('news-ticker')).top") == "0px"
+        assert wall.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--fd-top-bar').trim()") == "80px"
+        assert wall.evaluate("() => getComputedStyle(document.querySelector('#news-ticker .ticker-item')).fontSize") == "30px"
+        assert "Lora" in wall.evaluate("() => getComputedStyle(document.getElementById('news-ticker')).fontFamily")
+        half_width, duration = wall.evaluate("() => { const e=document.getElementById('ticker-content'); return [e.scrollWidth/2, parseFloat(getComputedStyle(e).animationDuration)]; }")
+        assert abs(half_width / duration - 75) < 2, "scroll-speed setting must map to pixels per second"
+        x1 = content.bounding_box()["x"]
+        wall.wait_for_timeout(400)
+        assert content.bounding_box()["x"] < x1 - 10, "ticker must visibly move"
+        screenshot(wall, "wall-news-settings")
+
+        _post(full_server, "/api/config", {"news": {"style": "cards"}})
+        wait_for(lambda: wall.locator("#news-cards").is_visible(), page=wall)
+        assert ticker.is_hidden()
+        _post(full_server, "/api/config", {"news": {"show": False}})
+        wait_for(lambda: ticker.is_hidden() and wall.locator("#news-cards").is_hidden(), page=wall)
+    finally:
+        _post(full_server, "/api/config", {"news": {"show": True, "style": "ticker", "position": "bottom",
+                                                            "height": 52, "fontSize": 20, "speed": 150, "font": "Outfit"}})
+    assert probe.unexpected_errors() == []
+
+
 def test_phone_scales_compact_music_widget(open_page, full_server):
     wall, _ = _full_wall(open_page, full_server)
     phone, probe = open_page("/remote", PHONE, base=full_server.url)

@@ -581,7 +581,7 @@ function applyNewsTickerStyle() {
     if (content) {
         // Content is duplicated, so half the scrollWidth is one full set
         const halfWidth = content.scrollWidth / 2;
-        const duration = Math.max(halfWidth / pxPerSec, 10);
+        const duration = Math.max(halfWidth / pxPerSec, 1);
         content.style.animationDuration = `${duration}s`;
     }
     layoutTickers();
