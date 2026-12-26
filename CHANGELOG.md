@@ -43,6 +43,16 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   `config-backups/config.pre-v3.json`, maps the old overlay theme and moves only
   positions still at the old defaults.
 
+### Existing-PC setup
+- `setup.bat` now checks Python, Git, Chrome/Edge and Tailscale, skips usable
+  prerequisites and installs only missing packages through winget.
+- Setup stops the existing scheduled supervisor, a manual `start.bat` loop and
+  only this dashboard's backend/browser processes after prerequisite checks,
+  then restarts the supervised dashboard after installation. A failed install
+  restores the previous scheduled task.
+- A newly installed or disconnected Tailscale client opens for sign-in; once
+  connected, setup configures private Serve access automatically.
+
 ### Tests and docs
 - Theme tests for every theme (tokens, contrast, JSON in sync), browser tests
   for overlap at every size, density and visibility from the phone, every theme

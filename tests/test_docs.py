@@ -16,7 +16,7 @@ def _params(script):
 
 def test_installer_options_in_docs_exist():
     documented = set(re.findall(r"\| `-(\w+)` \|", DOCS["INSTALL-WINDOWS.md"]))
-    assert documented and documented <= _params("install.ps1")
+    assert documented and documented <= _params("bootstrap.ps1")
 
 
 def test_uninstall_and_kiosk_options_in_docs_exist():

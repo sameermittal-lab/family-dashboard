@@ -15,10 +15,12 @@ Cost: Tailscale's free personal plan is enough.
    family Google, Microsoft or Apple account).
 2. In the Tailscale admin console › **DNS**, make sure **MagicDNS** is on and
    **HTTPS certificates** are enabled. Serve needs both.
-3. On the wall PC: install Tailscale for Windows and sign in.
-4. On the wall PC: run `setup.bat -ConfigureTailscale` (or answer **Y** when
-   `setup.bat` asks). It runs `tailscale serve --bg http://127.0.0.1:5000`. The
-   PC is now at `https://<pc-name>.<tailnet>.ts.net`.
+3. On the wall PC, update the dashboard folder and double-click `setup.bat`.
+   Setup checks Tailscale, installs it with winget only when missing, opens the
+   sign-in window when disconnected, and waits for you to confirm sign-in.
+4. Once connected, setup runs
+   `tailscale serve --bg http://127.0.0.1:5000` automatically. The PC is now at
+   `https://<pc-name>.<tailnet>.ts.net`.
 5. On each phone: install the Tailscale app and sign in to the **same** tailnet.
 6. Open the dashboard on the phone: the wall shows a **QR code** in the
    bottom-left corner until a phone has connected. Point the camera at it. You

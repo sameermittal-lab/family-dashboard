@@ -53,6 +53,35 @@ Describe 'configure-kiosk.ps1' {
     }
 }
 
+Describe 'bootstrap installer' {
+    BeforeAll {
+        $script:BootstrapText = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'windows' 'bootstrap.ps1') -Raw
+    }
+
+    It 'checks and can install every required prerequisite' {
+        foreach ($id in @('Python.Python.3.12', 'Git.Git', 'Google.Chrome', 'Tailscale.Tailscale')) {
+            $BootstrapText | Should -Match ([regex]::Escape($id))
+        }
+        $BootstrapText | Should -Match 'Find-FdPython'
+        $BootstrapText | Should -Match 'Find-FdGit'
+        $BootstrapText | Should -Match 'Find-FdBrowser'
+    }
+
+    It 'stops only dashboard-owned processes before installing' {
+        $BootstrapText | Should -Match 'start\.bat'
+        $BootstrapText | Should -Match '\$P\.AppPy'
+        $BootstrapText | Should -Match '\$P\.BrowserProfile'
+        $BootstrapText | Should -Match 'supervisor\.ps1'
+        $BootstrapText | Should -Not -Match 'taskkill\.exe\s+/IM'
+    }
+
+    It 'runs the locked installer and restores the prior task on failure' {
+        $BootstrapText | Should -Match 'install\.ps1'
+        $BootstrapText | Should -Match 'Enable-ScheduledTask'
+        $BootstrapText | Should -Match 'Start-ScheduledTask'
+    }
+}
+
 Describe 'batch wrappers' {
     It '<_> delegates to PowerShell and keeps CRLF line endings' -ForEach @('setup.bat', 'configure-kiosk.bat', 'uninstall.bat') {
         $p = Join-Path $PSScriptRoot '..' '..' $_
@@ -65,5 +94,12 @@ Describe 'batch wrappers' {
         $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'setup.bat') -Raw
         $text | Should -Not -Match 'Startup'
         $text | Should -Not -Match 'python app.py'
+    }
+
+    It 'the manual start loop exits when setup requests maintenance' {
+        $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..' '..' 'start.bat') -Raw
+        $text | Should -Match 'run\\stop'
+        $text | Should -Match 'goto stopped'
+        $text | Should -Match ':stopped'
     }
 }

@@ -124,6 +124,7 @@ if (-not $NoTask) {
         -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
     Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger @($atLogon, $repeat) -Principal $principal -Settings $settings `
         -Description 'Keeps the Family Dashboard backend and kiosk browser running.' -Force | Out-Null
+    Enable-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null
     Say "Registered scheduled task '$TaskName' for $user"
 }
 

@@ -50,10 +50,12 @@ your phone.
 | Understand the design and security model | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Run tests or change the code | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 
-Short version for Windows: install Python 3.12 and Chrome, clone this repository
-to `C:\FamilyDashboard`, double-click `setup.bat`. For phone access install
-Tailscale on the PC and the phone, then run `setup.bat -ConfigureTailscale` and
-scan the QR code on the wall.
+Short version for an existing Windows installation: update the folder, then
+double-click `setup.bat`. It checks Python, Git, Chrome/Edge and Tailscale;
+installs only what is missing with winget; stops any running supervisor,
+`start.bat` loop and dashboard-owned processes; refreshes the installation; and
+restarts the dashboard. If Tailscale needs sign-in, setup opens it and waits.
+Scan the QR code on the wall after setup completes.
 
 Try it on any computer:
 

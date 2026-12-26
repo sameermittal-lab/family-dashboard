@@ -35,9 +35,9 @@ jobs:
           if (-not $py) { throw 'no python found' }
           Write-Host "python: $($py.Version)"
 
-      - name: Install (venv + hash-locked deps, no task yet)
+      - name: Bootstrap existing PC (prerequisite checks, venv and locked deps)
         shell: powershell
-        run: .\windows\install.ps1 -NoTask -NoStart -NonInteractive
+        run: .\windows\bootstrap.ps1 -NoTask -NoStart -NonInteractive -SkipPrerequisiteInstall -SkipTailscale
 
       - name: Pester + PSScriptAnalyzer (static, unit, update, contract, supervisor integration)
         shell: pwsh

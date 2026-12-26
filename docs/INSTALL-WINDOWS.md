@@ -4,41 +4,49 @@ This is the only time the wall PC needs a keyboard and mouse. After it, the
 dashboard starts on its own at every sign-in and every setting lives on your
 phone.
 
-Time: about 30 minutes, most of it waiting for downloads.
+Time: about 10–30 minutes, depending on which prerequisites need downloading.
 
 ## What you need
 
 - Windows 10 or 11 on the wall PC, signed in with the account the dashboard
   will run as. A dedicated **standard (non-administrator) local account** such
   as "Dashboard" is recommended: the dashboard needs no admin rights.
-- **Python 3.12** from <https://www.python.org/downloads/windows/>. During setup
-  tick **"Add python.exe to PATH"**. 3.11, 3.13 and 3.14 also work; the Microsoft
-  Store "python" alias is ignored.
-- **Google Chrome**. If it is missing, Microsoft Edge (always present) is used.
-- **Git for Windows** if you want phone-driven updates (optional).
-- A copy of this repository on the PC, for example `C:\FamilyDashboard`
-  (`git clone https://github.com/sameermittal-lab/family-dashboard C:\FamilyDashboard`).
-- Optional: **Tailscale** installed and signed in, for phone access (see
-  [MOBILE.md](MOBILE.md)).
+- **App Installer / winget**, included with current Windows 10 and 11. The setup
+  script uses it only for missing prerequisites.
+- An internet connection for any missing packages and Python dependencies.
+- The existing dashboard folder. For a fresh PC, either install Git first and
+  clone the repository, or download the branch ZIP and extract it to
+  `C:\FamilyDashboard`.
+
+`setup.bat` checks Python 3.11–3.14, Git for Windows, Chrome/Edge and Tailscale.
+It logs and skips anything already usable. Missing software is installed with
+winget. Edge is accepted, so Chrome is installed only when neither browser is
+available.
 
 ## Install
 
 1. Open the folder in File Explorer and double-click **`setup.bat`**.
-   It runs `windows\install.ps1`, which:
-   - finds Python 3.11-3.14;
-   - creates `.venv` and installs `requirements.lock` with hash checking;
+   It runs `windows\bootstrap.ps1`, which:
+   - finds and skips working prerequisites;
+   - installs missing Python 3.12, Git, Chrome (only if Edge is unavailable)
+     and Tailscale through winget;
+   - opens Tailscale for sign-in when it is newly installed or disconnected;
+   - stops the existing scheduled supervisor, a running `start.bat` loop and
+     only this dashboard's Python/browser processes;
+   - runs `windows\install.ps1`, which creates `.venv`, installs the
+     hash-locked dependencies, migrates configuration and registers the task;
+   - restarts the dashboard after a successful installation. If installation
+     fails, it re-enables and starts the previous scheduled task;
    - creates `config.json` from `config.example.json` **only if none exists**
      (an existing config is kept and migrated in place, with a backup);
    - moves the old v1 Startup-folder launcher (`FamilyDashboard.vbs`), if any,
-     to `run\legacy\FamilyDashboard.vbs.bak`, and stops a still-running v1
-     server (`python app.py` on port 5000) and its kiosk window;
+     to `run\legacy\FamilyDashboard.vbs.bak`;
    - registers the scheduled task **"FamilyDashboard Supervisor"** for the
      signed-in user (at sign-in, plus a 5-minute repeat that restarts the
      supervisor if it ever stopped), running non-elevated in your desktop
      session;
-   - if Tailscale is installed and signed in, asks whether to share the
-     dashboard privately on your tailnet with Tailscale Serve;
-   - starts the dashboard.
+   - when Tailscale is connected, privately shares the dashboard through
+     Tailscale Serve.
 2. The screen switches to the dashboard in kiosk mode within about a minute.
 3. Optional, as administrator: right-click **`configure-kiosk.bat`** →
    *Run as administrator*. It sets "never sleep / hibernate on mains power" and
@@ -49,17 +57,23 @@ Time: about 30 minutes, most of it waiting for downloads.
    and "no password after sleep" policies v1 set (exported first to
    `run\legacy\*.reg`).
 
-Re-running `setup.bat` is safe: it reuses a healthy `.venv`, re-applies the
-locked dependencies and re-registers the task.
+Re-running `setup.bat` is safe: prerequisites already present are skipped, the
+running dashboard is stopped only after checks finish, the healthy `.venv` is
+reused, locked dependencies and the scheduled task are refreshed, and the
+dashboard is restarted.
 
-Installer options (pass them to `setup.bat`):
+Bootstrap options (pass them to `setup.bat`):
 
 | Option | Effect |
 |---|---|
-| `-ConfigureTailscale` | Configure Tailscale Serve without asking |
-| `-NonInteractive` | Never prompt |
+| `-NonInteractive` | Never prompt; a disconnected Tailscale install is left for later sign-in |
+| `-SkipPrerequisiteInstall` | Check prerequisites but fail instead of installing missing ones |
+| `-SkipTailscale` | Do not check, install or configure Tailscale |
 | `-NoTask` | Do not register the scheduled task |
 | `-NoStart` | Register but do not start now |
+
+`-ConfigureTailscale` remains accepted, but normal interactive setup configures
+Serve automatically after Tailscale is connected.
 
 ## Sign-in, lock screen and reboots
 
