@@ -130,7 +130,9 @@ README ("Upgrading from v1").
 - Image work bounded: decompression-bomb guard back on (210 MP), 400 MB file
   cap, two decode slots, display-sized cached copies. Large NAS scans expose
   Connecting, Reading folders, Processing and Finishing phases; cached photos
-  keep playing without a stale offline warning during enumeration.
+  keep playing without a stale offline warning during enumeration. Full rescan
+  reuses metadata for unchanged files and retries only changed or previously
+  unreadable files instead of decoding the entire NAS again.
 - External text escaped everywhere (RSS, stocks, calendar, notes, YouTube,
   commute); feeds fetched with timeouts and a size cap; last-known data when a
   service fails.

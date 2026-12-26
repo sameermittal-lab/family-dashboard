@@ -48,6 +48,21 @@ def test_scan_skips_bad_and_huge_images_without_crashing(client, library, caplog
     assert "Beach" not in log_text and "Family Pictures" not in log_text and "broken" not in log_text
 
 
+def test_full_scan_reuses_unchanged_metadata_and_only_retries_bad_files(library, monkeypatch):
+    _scan(library)
+    original = photos.process_single_file
+    processed = []
+
+    def spy(path):
+        processed.append(path.name)
+        return original(path)
+
+    monkeypatch.setattr(photos, "process_single_file", spy)
+    photos.scan_photos(str(library), True, full=True)
+    assert sorted(processed) == ["bomb.png", "broken.jpg"]
+    assert len(photos.manifest["photos"]) == 4
+
+
 def test_served_photo_is_display_sized_and_cached_for_offline_nas(client, library):
     found = _scan(library)
     pid = found["Beach Day.jpg"]["id"]

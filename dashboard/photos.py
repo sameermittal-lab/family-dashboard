@@ -171,7 +171,10 @@ def scan_photos(photo_path, include_subfolders=True, full=False):
         with _manifest_lock:
             manifest.update(error=None, scanPhase="enumerating")
         with _manifest_lock:
-            cached = {} if full else {p["path"]: p for p in manifest["photos"]}
+            cached = {p["path"]: p for p in manifest["photos"]}
+        if full:
+            _bad.clear()
+            log.info("PHOTOS full inventory requested; unchanged metadata will be reused and unreadable files retried")
         pattern = "**/*" if include_subfolders else "*"
         exts = SUPPORTED_EXT | VIDEO_EXT
         all_files = [f for f in Path(photo_path).glob(pattern) if f.suffix.lower() in exts and f.is_file()]
@@ -179,7 +182,7 @@ def scan_photos(photo_path, include_subfolders=True, full=False):
         for f in all_files:
             old = cached.get(str(f))
             try:
-                if old and old.get("mtime") == os.path.getmtime(f):
+                if old and old.get("mtime") == os.path.getmtime(f) and not (full and old.get("bad")):
                     continue
             except OSError:
                 continue
