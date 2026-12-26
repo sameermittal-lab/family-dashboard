@@ -37,6 +37,11 @@ Describe 'supervisor.ps1' -Tag Integration -Skip:(-not $OnWindows) {
 
     It 'restarts the backend when it hangs' {
         Add-Type -Namespace Fd -Name Nt -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(System.IntPtr h);'
+        # The crash test immediately before this one observes the new boot ID
+        # before the supervisor necessarily publishes its ready state. Suspend
+        # only an established ready backend so this exercises the live-health
+        # hang path rather than the separate startup-timeout path.
+        Wait-Until { $s = Read-FdJson $P.Status; $s -and $s.backend.state -eq 'ready' } 30 | Should -BeTrue
         $before = Get-BootId
         foreach ($proc in (Get-Backend)) { [Fd.Nt]::NtSuspendProcess((Get-Process -Id $proc.ProcessId).Handle) | Out-Null }
         Wait-Until { $b = Get-BootId; $b -and $b -ne $before } 150 | Should -BeTrue
