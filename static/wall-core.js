@@ -46,6 +46,36 @@
         if (ok && wasDown && FD.degradedStart) FD.reloadWhenReady();
     };
 
+    // The health endpoint is the authority for backend reachability. Optional
+    // data calls and the long-poll control channel can fail independently and
+    // must not leave the whole wall stuck on a false "reconnecting" warning.
+    let healthTimer = null;
+    let healthBootId = null;
+    FD.startHealthMonitor = () => {
+        if (healthTimer) return;
+        const probe = async () => {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 4000);
+            try {
+                const r = await fetch("/health/live", { cache: "no-store", signal: controller.signal });
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                const live = await r.json();
+                FD.setOnline(true);
+                if (healthBootId && live.boot_id && live.boot_id !== healthBootId) {
+                    location.reload();
+                    return;
+                }
+                healthBootId = live.boot_id || healthBootId;
+            } catch (e) {
+                FD.setOnline(false);
+            } finally {
+                clearTimeout(timeout);
+            }
+        };
+        probe();
+        healthTimer = setInterval(probe, 5000);
+    };
+
     FD.fetchJSON = async (url) => {
         const key = url.split("?")[0];
         try {

@@ -181,6 +181,17 @@ def test_bootstrap_retries_then_starts(open_page, server, browser):
     assert [e for e in probe.unexpected_errors() if "503" not in e] == []
 
 
+def test_command_channel_failure_does_not_claim_backend_is_down(open_page):
+    def break_commands(page):
+        page.route("**/api/display/commands*", lambda route: route.fulfill(status=503, content_type="application/json", body='{"error":"test"}'))
+
+    page, _ = open_page("/", WALL_SIZES["1920x1080"], setup=break_commands)
+    page.wait_for_selector("#clock-time:not(:empty)", timeout=15000)
+    page.wait_for_selector("#wall-status:not([hidden]):has-text('Phone controls are reconnecting')", timeout=10000)
+    assert "dashboard service" not in page.locator("#wall-status-text").text_content().lower()
+    assert page.evaluate("async () => (await fetch('/health/live')).ok") is True
+
+
 def test_wall_recovers_after_backend_restart(browser):
     home = Path(tempfile.mkdtemp(prefix="fd-recover-"))
     make_photos(home / "photos")

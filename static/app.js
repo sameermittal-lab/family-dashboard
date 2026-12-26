@@ -29,6 +29,7 @@ let autoHideTimer = null;
 
 // ==================== INIT ====================
 async function init() {
+    FD.startHealthMonitor();
     config = await FD.bootstrapConfig();
     FD.setNotice("boot", FD.degradedStart ? "Showing saved settings while the dashboard service restarts" : "");
     await FD.loadThemes();

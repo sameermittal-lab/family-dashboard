@@ -5,6 +5,7 @@
     let after = 0;
     let bootId = null;
     let delay = 1000;
+    let channelFailures = 0;
 
     function clickIf(id) { const b = document.getElementById(id); if (b) b.click(); }
 
@@ -93,10 +94,12 @@
             }
             after = Math.max(after, body.seq || 0);
             delay = 1000;
-            if (window.FD && FD.setOnline) FD.setOnline(true);
+            channelFailures = 0;
+            if (window.FD && FD.setNotice) FD.setNotice("controls", "");
             setTimeout(poll, 100);
         } catch (e) {
-            if (window.FD && FD.setOnline) FD.setOnline(false);
+            channelFailures++;
+            if (window.FD && FD.setNotice) FD.setNotice("controls", "Phone controls are reconnecting…");
             delay = Math.min(delay * 2, 30000);
             setTimeout(poll, delay);
         }
