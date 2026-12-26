@@ -182,6 +182,24 @@ def test_all_news_visual_settings_apply_live(open_page, full_server):
     assert probe.unexpected_errors() == []
 
 
+def test_news_speed_overrides_os_reduced_motion(open_page, full_server):
+    def setup(page):
+        _setup(page)
+        page.emulate_media(reduced_motion="reduce")
+
+    wall, probe = open_page("/", SIZES["1920x1080"], base=full_server.url, setup=setup)
+    wall.wait_for_selector("#news-ticker .ticker-item", timeout=15000)
+    try:
+        _post(full_server, "/api/config", {"news": {"speed": 1000}})
+        wait_for(lambda: wall.evaluate("() => config.news.speed") == 1000, page=wall)
+        half_width, duration = wall.evaluate("() => { const e=document.getElementById('ticker-content'); return [e.scrollWidth/2, parseFloat(getComputedStyle(e).animationDuration)]; }")
+        assert duration < 120, "the OS reduced-motion fallback must not override an explicit dashboard speed"
+        assert abs(half_width / duration - 1000) < 5
+    finally:
+        _post(full_server, "/api/config", {"news": {"speed": 150}})
+    assert probe.unexpected_errors() == []
+
+
 def test_phone_scales_compact_music_widget(open_page, full_server):
     wall, _ = _full_wall(open_page, full_server)
     phone, probe = open_page("/remote", PHONE, base=full_server.url)

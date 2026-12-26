@@ -31,7 +31,8 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
 - News refresh and ticker movement are independent: RSS checks happen in the
   background, unchanged articles no longer restart the animation, and cross-feed
   duplicate headlines collapse to one. The wall adopts changed cached news
-  within a minute.
+  within a minute. A selected ticker speed overrides the OS reduced-motion
+  fallback instead of being silently forced to 120 seconds per loop.
 - Scheduled-off hours can show a dim analog clock, the next on-time and a
   one-hour wake button. A setting retains the option to turn the monitor fully
   off; the phone can wake either mode for one hour.

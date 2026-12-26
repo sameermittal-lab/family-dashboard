@@ -349,6 +349,8 @@ body.settings-open #control-dock { opacity: 0 !important; pointer-events: none !
 .overlays-hidden #overlay-layer, .overlays-hidden .fd-ticker, .overlays-hidden #progress-bar-container { opacity: 0; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) {
-    .ticker-content { animation-duration: 120s !important; }
+    /* This is only the pre-config fallback. The user's explicit ticker speed is
+       applied inline after settings load and therefore wins. */
+    .ticker-content { animation-duration: 120s; }
     #overlay-layer, body, .fd-card, .fd-ticker { transition: none !important; }
 }

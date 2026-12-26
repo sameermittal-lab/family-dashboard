@@ -110,7 +110,9 @@ RSS updates. *Scroll speed* controls only movement in pixels per second. Checkin
 feeds no longer resets an unchanged ticker, so headlines already in motion keep
 their position. Duplicate stories from multiple feeds are collapsed to one.
 The wall checks its local cache every minute and adopts a changed article list
-when a background refresh finishes.
+when a background refresh finishes. An explicit dashboard scroll-speed choice
+also overrides Windows' reduced-motion fallback; the fallback applies only
+before settings load.
 
 **System**: health, wall display status, service status with latency and error
 type, restart browser, restart dashboard, check for update, update now, roll
