@@ -43,6 +43,7 @@ def test_wall_search_with_on_screen_keyboard_and_controls(open_page, full_server
     screenshot(page, "wall-music-search-keyboard")
     page.click("#music-search-results .music-result-item:has-text('Beautiful Day')")
     wait_for(lambda: _yt(page, "videoId") == "vid00000002", page=page)
+    page.wait_for_selector("#music-search-history .music-history-query:has-text('beau')", timeout=10000)
     assert page.locator("#vkb-overlay").is_hidden(), "choosing a song closes the keyboard"
     page.wait_for_selector("#music-title-display:has-text('Beautiful Day')")
     assert page.locator("#music-artist-display").text_content() == "U2"
@@ -100,6 +101,7 @@ def test_phone_controls_the_wall_player(open_page, full_server):
     phone.wait_for_selector("#pm-results .track:has-text('Paradise')")
     phone.click("#pm-results .track:has-text('Paradise')")
     wait_for(lambda: _yt(wall, "videoId") == "vid00000003", page=wall)
+    phone.wait_for_selector("#pm-history .history-query:has-text('coldplay')", timeout=10000)
     wall.wait_for_selector("#music-title-display:has-text('Paradise')")
     phone.wait_for_selector("#pm-title:has-text('Paradise')", timeout=10000)
     phone.wait_for_selector("#pm-queue .track", timeout=10000)

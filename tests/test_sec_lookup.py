@@ -48,5 +48,21 @@ def test_youtube_results_are_sanitized(client, home, monkeypatch):
     assert res == [{"videoId": "dQw4w9WgXcQ", "title": "x Song & Dance", "channel": "Ch", "thumbnail": ""}]
 
 
+def test_youtube_search_history_is_persistent_deduplicated_and_clearable(client, home, unsafe_headers):
+    assert client.get("/api/youtube/history").get_json() == {"queries": []}
+    for query in ["Coldplay", "  jazz   piano  ", "coldplay"]:
+        assert client.post("/api/youtube/history", json={"query": query}, headers=unsafe_headers).status_code == 200
+    assert client.get("/api/youtube/history").get_json()["queries"] == ["coldplay", "jazz piano"]
+    for query in [f"Song {i}" for i in range(12)]:
+        assert client.post("/api/youtube/history", json={"query": query}, headers=unsafe_headers).status_code == 200
+    history = client.get("/api/youtube/history").get_json()["queries"]
+    assert len(history) == 12 and history[0] == "Song 11"
+    assert (home / "music-history.json").exists()
+    assert client.post("/api/youtube/history", json={"query": "x"}, headers=unsafe_headers).status_code == 400
+    assert client.delete("/api/youtube/history", headers={"Content-Type": "application/json"}).status_code == 403
+    assert client.delete("/api/youtube/history", headers=unsafe_headers).status_code == 200
+    assert client.get("/api/youtube/history").get_json()["queries"] == []
+
+
 def test_youtube_without_key_explains(client):
     assert "YouTube Data API key" in client.get("/api/youtube/search?q=song").get_json()["error"]

@@ -9,6 +9,7 @@ import os
 import re
 import string
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
@@ -16,7 +17,8 @@ from pathlib import Path
 import requests
 from flask import Blueprint, jsonify, request
 
-from . import config_store, telemetry
+from . import config_store, paths, telemetry
+from .atomic import atomic_write_json, read_json
 from .feeds import plain_text
 
 log = logging.getLogger("dashboard")
@@ -27,6 +29,28 @@ FS_TIMEOUT_S = 8
 MAX_PATH = 1024
 MAX_QUERY = 100
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+HISTORY_MAX = 12
+_history_lock = threading.Lock()
+
+
+def _history():
+    try:
+        data = read_json(paths.MUSIC_HISTORY_PATH)
+    except (OSError, ValueError):
+        return []
+    values = data.get("queries", []) if isinstance(data, dict) else []
+    return [q for q in values if isinstance(q, str) and 2 <= len(q) <= MAX_QUERY][:HISTORY_MAX]
+
+
+def _remember_query(value):
+    query = " ".join(str(value or "").split())[:MAX_QUERY]
+    if len(query) < 2:
+        raise ValueError("query must be at least two characters")
+    with _history_lock:
+        values = [q for q in _history() if q.casefold() != query.casefold()]
+        values.insert(0, query)
+        atomic_write_json(paths.MUSIC_HISTORY_PATH, {"queries": values[:HISTORY_MAX]}, mode=0o600)
+        return values[:HISTORY_MAX]
 
 
 def _bounded(fn, *args):
@@ -145,6 +169,23 @@ def autocomplete_address():
     except (requests.RequestException, ValueError):
         return jsonify({"results": []})
     return jsonify({"results": [plain_text(p.get("description", ""), 200) for p in (r.get("predictions") or [])[:6]]})
+
+
+@bp.route("/api/youtube/history", methods=["GET", "POST", "DELETE"])
+def youtube_history():
+    if request.method == "GET":
+        with _history_lock:
+            return jsonify({"queries": _history()})
+    if request.method == "DELETE":
+        with _history_lock:
+            atomic_write_json(paths.MUSIC_HISTORY_PATH, {"queries": []}, mode=0o600)
+        return jsonify({"ok": True, "queries": []})
+    data = request.get_json(silent=True) or {}
+    try:
+        values = _remember_query(data.get("query"))
+    except ValueError as e:
+        return jsonify({"ok": False, "error": "invalid_args", "detail": str(e)}), 400
+    return jsonify({"ok": True, "queries": values})
 
 
 @bp.get("/api/youtube/search")

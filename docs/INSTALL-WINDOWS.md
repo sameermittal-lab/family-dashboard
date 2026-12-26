@@ -118,9 +118,10 @@ after a reboot, and administrator approval for `configure-kiosk.bat`.
 ## Remove
 
 Double-click **`uninstall.bat`**. It stops the dashboard and removes the
-scheduled task. Your `config.json`, `notes.json`, credentials, Google token,
-logs and photos are left in place. Options: `-RemoveVenv` deletes `.venv`;
-`-RemoveTailscaleServe` turns off the Tailscale Serve HTTPS listener. Keys saved
+scheduled task. Your `config.json`, `notes.json`, music search history,
+credentials, Google token, logs and photos are left in place. Options:
+`-RemoveVenv` deletes `.venv`; `-RemoveTailscaleServe` turns off the Tailscale
+Serve HTTPS listener. Keys saved
 in Windows Credential Manager stay until you remove them in *Control Panel ›
 Credential Manager › Windows Credentials* (entries named `FamilyDashboard`) or
 from the phone before uninstalling. Delete the folder afterwards to remove

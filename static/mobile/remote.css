@@ -214,6 +214,14 @@ details.widgets > summary::-webkit-details-marker { display: none; }
 button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .row-btn.track { display: flex; align-items: center; gap: 12px; }
 .row-btn.track.current { color: var(--accent); }
+.m-history { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.m-history[hidden] { display: none; }
+.m-history::-webkit-scrollbar { display: none; }
+.history-query, .history-clear {
+  min-height: 44px; flex: none; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface-2); color: var(--text); font: 500 14px inherit;
+}
+.history-clear { background: transparent; color: var(--muted); }
 .switch-row input[type="checkbox"], .field.inline input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; width: 52px; height: 32px; border-radius: 999px; flex: none;
   background: var(--surface-2); border: 1px solid var(--line); position: relative; cursor: pointer; transition: background .2s;

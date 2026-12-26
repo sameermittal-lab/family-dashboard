@@ -126,6 +126,7 @@
             <input type="text" id="music-search-input" data-vkb placeholder="Search songs or artists" autocomplete="off" maxlength="100">
             <button id="music-search-clear" class="music-btn" aria-label="Clear search"><i class="fas fa-times"></i></button>
         </div>
+        <div id="music-search-history" class="music-search-history" hidden></div>
         <div id="music-search-status" class="music-status"></div>
         <div id="music-search-results" class="music-results"></div>
         <div class="music-queue-head">
@@ -269,6 +270,7 @@
     </div>
     <div id="wall-status" class="wall-status" role="status" aria-live="polite" hidden><span class="ws-dot"></span><span id="wall-status-text"></span></div>
     <div id="onboarding-card" class="onboarding-card" hidden>
+        <button type="button" id="onboarding-close" aria-label="Close phone QR code"><i class="fas fa-times"></i></button>
         <img id="onboarding-qr" alt="QR code that opens the phone remote" width="220" height="220">
         <div class="ob-body">
             <div class="ob-title">Control this screen from your phone</div>

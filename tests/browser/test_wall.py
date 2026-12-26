@@ -120,6 +120,8 @@ def test_wall_bottom_controls_show_phone_qr(open_page):
     page.click("#btn-qr")
     page.wait_for_selector("#onboarding-card:not([hidden])", timeout=10000)
     assert page.locator("#btn-qr").get_attribute("aria-label") == "Show phone QR code"
+    page.click("#onboarding-close")
+    page.wait_for_selector("#onboarding-card", state="hidden")
     assert probe.unexpected_errors() == []
 
 

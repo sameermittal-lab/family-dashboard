@@ -36,7 +36,8 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   one-hour wake button. A setting retains the option to turn the monitor fully
   off; the phone can wake either mode for one hour.
 - The wall's bottom control dock now has a QR button for reopening phone
-  onboarding without entering Settings.
+  onboarding without entering Settings; the QR card has an immediate close
+  button and still auto-closes after two minutes.
 - New calendar card on the wall (up to 6 events). Clock and note colours left
   at the default white now follow the theme.
 - The on-screen keyboard shows its emoji row only for notes.
@@ -49,6 +50,9 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
 - Search filters for embeddable, syndicated videos. If YouTube still rejects a
   result at playback time, the player skips it and tries the next queued result;
   after all results fail it clears the queue and asks for another search.
+- The 12 most recent successful search terms persist on the PC and appear as
+  quick-access chips on both phone and wall, with a one-tap clear action. Terms
+  are excluded from logs and support bundles.
 - The wall reports its player state to the phone (`/api/display/music`, in
   memory only). With music turned off nothing from YouTube loads and a play
   request fails with "Music is turned off in Settings".

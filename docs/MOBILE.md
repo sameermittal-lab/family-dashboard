@@ -28,7 +28,9 @@ Cost: Tailscale's free personal plan is enough.
    screen for one-tap access.
 
 To show the QR code again later: tap the **QR button** in the wall's bottom
-controls, or use phone › System › *Show QR code on the wall*.
+controls, or use phone › System › *Show QR code on the wall*. Tap the **×** in
+the QR card's top-right corner to dismiss it immediately; otherwise it closes
+automatically after two minutes.
 
 If `tailscale serve` failed: check step 2, then run on the PC
 `tailscale serve --bg http://127.0.0.1:5000` in a terminal and read its message.
@@ -71,7 +73,10 @@ the card shows *Turn on music* instead and the wall loads nothing from YouTube):
 what is playing on the wall with artwork and progress, previous, play/pause,
 next, mute, volume, search with the phone's own keyboard, and *Up next*. Tap a
 search result or a queued song to play it on the wall. The wall plays the
-sound; the phone is the remote. Search asks YouTube only for embeddable,
+sound; the phone is the remote. Successful searches are kept on the PC as a
+12-item recent-search list shared by the phone and wall; tap a chip for quick
+access or use *Clear* to remove the list. The terms are not written to logs or
+support bundles. Search asks YouTube only for embeddable,
 syndicated videos. If YouTube still rejects one for region, age or owner
 restrictions, the wall skips it and tries the next result instead of leaving the
 player stuck. In Settings › Music, *Music widget scale* sizes

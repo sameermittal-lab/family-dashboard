@@ -140,7 +140,7 @@ def bundle_bytes():
                 files[f"run/{extra}"] = "unreadable\n"
     files["manifest.json"] = json.dumps({"created_at": created, "version": __version__, "files": sorted(files),
                                          "excluded": ["notes", "calendar events", "photos and photo paths", "tokens and credential values",
-                                                      "voice text", "locations, addresses and feed URLs"]}, indent=2)
+                                                      "voice text", "music search history", "locations, addresses and feed URLs"]}, indent=2)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, text in files.items():

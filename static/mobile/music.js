@@ -99,10 +99,24 @@ function buildOn() {
   });
   const q = el("input", { type: "search", placeholder: "Search songs or artists", "aria-label": "Search music", maxlength: 100, id: "pm-q" });
   const results = el("ul", { class: "list", id: "pm-results" });
+  const history = el("div", { class: "m-history", id: "pm-history", hidden: true });
   const form = el("form", { class: "search", autocomplete: "off" }, q, el("button", { class: "primary", type: "submit", text: "Search" }));
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const text = q.value.trim();
+  const loadHistory = async () => {
+    let queries = [];
+    try { queries = (await api("/api/youtube/history")).queries || []; } catch { /* optional while offline */ }
+    const buttons = queries.map((query) => el("button", { type: "button", class: "history-query", text: query,
+      onclick: () => { q.value = query; runSearch(query); } }));
+    if (queries.length) buttons.push(el("button", { type: "button", class: "history-clear", text: "Clear",
+      onclick: async () => { await api("/api/youtube/history", { method: "DELETE", body: {} }).catch(() => {}); loadHistory(); } }));
+    history.replaceChildren(...buttons);
+    history.hidden = !buttons.length;
+  };
+  const remember = async (query) => {
+    await api("/api/youtube/history", { method: "POST", body: { query } }).catch(() => {});
+    loadHistory();
+  };
+  const runSearch = async (text) => {
+    text = text.trim();
     if (text.length < 2) return;
     results.replaceChildren(el("li", { class: "muted", text: "Searching…" }));
     try {
@@ -111,9 +125,11 @@ function buildOn() {
       if (!res.results.length) { results.replaceChildren(el("li", { class: "muted", text: "No results" })); return; }
       const queue = res.results.slice(0, 25).map((r) => ({ videoId: r.videoId, title: r.title.slice(0, 200), channel: (r.channel || "").slice(0, 100),
         thumbnail: THUMB.test(r.thumbnail || "") ? r.thumbnail : "" }));
-      results.replaceChildren(...queue.map((t) => trackRow(t, () => { q.blur(); send("play_music", { ...t, queue }, "Playing on the wall"); })));
+      results.replaceChildren(...queue.map((t) => trackRow(t, () => { q.blur(); remember(text); send("play_music", { ...t, queue }, "Playing on the wall"); })));
     } catch (e) { results.replaceChildren(el("li", { class: "error", text: e.message })); }
-  });
+  };
+  form.addEventListener("submit", (ev) => { ev.preventDefault(); runSearch(q.value); });
+  loadHistory();
   nodes.queue = el("ul", { class: "list", id: "pm-queue" });
   nodes.queueHead = el("p", { class: "label", text: "Up next" });
   nodes.seen = el("p", { class: "muted small" });
@@ -126,7 +142,7 @@ function buildOn() {
       el("button", { type: "button", class: "big", "aria-label": "Next song", id: "pm-next", onclick: () => send("next_song") }, icon("i-next")),
       nodes.mute),
     el("div", { class: "volume" }, icon("i-vol"), nodes.vol, nodes.volOut),
-    form, results, nodes.queueHead, nodes.queue, nodes.seen);
+    form, history, results, nodes.queueHead, nodes.queue, nodes.seen);
   draw();
 }
 

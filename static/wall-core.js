@@ -266,6 +266,12 @@
 
     // ---------- phone onboarding QR ----------
     let obTimer = null;
+    FD.hideOnboarding = () => {
+        const card = document.getElementById("onboarding-card");
+        if (card) card.hidden = true;
+        clearTimeout(obTimer);
+        obTimer = null;
+    };
     FD.showOnboarding = async (seconds, auto) => {
         const card = document.getElementById("onboarding-card");
         const img = document.getElementById("onboarding-qr");
@@ -288,6 +294,7 @@
         if (seconds) obTimer = setTimeout(() => { card.hidden = true; obTimer = null; }, seconds * 1000);
     };
     FD.setupOnboarding = () => {
+        document.getElementById("onboarding-close").addEventListener("click", FD.hideOnboarding);
         FD.showOnboarding(0, true);
         setInterval(() => { const c = document.getElementById("onboarding-card"); if (c && !c.hidden && !obTimer) FD.showOnboarding(0, true); }, 60000);
     };

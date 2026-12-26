@@ -7,6 +7,7 @@ secrets.local.json
 
 # User data
 notes.json
+music-history.json
 
 # Config contains user settings — use config.example.json as template
 config.json

@@ -285,6 +285,13 @@ body.settings-open #control-dock { opacity: 0 !important; pointer-events: none !
 .music-search-bar i { opacity: 0.7; }
 #music-search-input { flex: 1; min-height: 52px; border: 0; background: transparent; color: inherit; font-size: 20px; outline: none; font-family: inherit; }
 #music-search-input::placeholder { color: rgba(255, 255, 255, 0.55); }
+.music-search-history { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 24px 0; }
+.music-search-history[hidden] { display: none; }
+.music-history-query, .music-history-clear {
+    min-height: 44px; padding: 8px 14px; border: 1px solid rgba(255,255,255,.16); border-radius: 999px;
+    background: rgba(255,255,255,.07); color: inherit; font: 500 15px inherit; cursor: pointer;
+}
+.music-history-clear { color: rgba(255,255,255,.65); }
 .music-status { font-size: 15px; opacity: 0.75; margin: 10px 24px 0; min-height: 20px; }
 .music-results, .music-queue { overflow-y: auto; padding: 6px 16px; }
 .music-results { max-height: 44%; }
@@ -321,6 +328,12 @@ body.settings-open #control-dock { opacity: 0 !important; pointer-events: none !
     background: var(--fd-panel); color: var(--fd-panel-text); border: 1px solid var(--fd-border); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.35);
 }
 .onboarding-card[hidden] { display: none; }
+#onboarding-close {
+    position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; border-radius: 50%;
+    border: 1px solid var(--fd-border); background: var(--fd-surface-strong); color: var(--fd-panel-text);
+    display: flex; align-items: center; justify-content: center; font-size: 18px; cursor: pointer;
+}
+#onboarding-close:active { transform: scale(.94); }
 .onboarding-card img { width: 190px; height: 190px; border-radius: 12px; background: #fff; padding: 6px; flex: none; }
 .onboarding-card img[hidden] { display: none; }
 .ob-title { font-size: 24px; font-weight: 600; margin-bottom: 8px; }

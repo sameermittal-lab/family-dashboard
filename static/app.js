@@ -1197,7 +1197,7 @@ function setupPanels() {
         FD.closeSettings();
     };
     FD.closePanels = closeAll;
-    FD.openMusicPanel = () => { closeAll(); music.classList.add("panel-visible"); Music.renderQueue(); };
+    FD.openMusicPanel = () => { closeAll(); music.classList.add("panel-visible"); Music.renderQueue(); if (Music.refreshHistory) Music.refreshHistory(); };
 
     document.getElementById("btn-calendar").addEventListener("click", e => { e.stopPropagation(); closeAll(); cal.classList.toggle("panel-visible"); });
     document.getElementById("btn-settings").addEventListener("click", e => { e.stopPropagation(); closeAll(); FD.openSettings(); });
@@ -1901,8 +1901,37 @@ const Music = {
         const input = document.getElementById("music-search-input");
         const results = document.getElementById("music-search-results");
         const status = document.getElementById("music-search-status");
+        const history = document.getElementById("music-search-history");
         let timer = null;
         let seq = 0;
+
+        const loadHistory = async () => {
+            let queries = [];
+            try { queries = (await fetch("/api/youtube/history", { cache: "no-store" }).then((r) => r.json())).queries || []; }
+            catch (e) { /* history is optional while offline */ }
+            const buttons = queries.map((query) => {
+                const b = document.createElement("button");
+                b.type = "button"; b.className = "music-history-query"; b.textContent = query;
+                b.addEventListener("click", () => { input.value = query; run(); });
+                return b;
+            });
+            if (queries.length) {
+                const clear = document.createElement("button");
+                clear.type = "button"; clear.className = "music-history-clear"; clear.textContent = "Clear";
+                clear.addEventListener("click", async () => {
+                    await fetch("/api/youtube/history", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+                    loadHistory();
+                });
+                buttons.push(clear);
+            }
+            history.replaceChildren(...buttons);
+            history.hidden = !buttons.length;
+        };
+        const remember = async (query) => {
+            await fetch("/api/youtube/history", { method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ query }) }).catch(() => {});
+            loadHistory();
+        };
         const run = async () => {
             const q = input.value.trim();
             if (q.length < 2) { results.replaceChildren(); status.textContent = ""; return; }
@@ -1917,10 +1946,13 @@ const Music = {
             const items = (data.results || []).map(cleanTrack);
             status.textContent = data.error || (items.length ? "" : "No results");
             results.replaceChildren(...items.map((item) => Music.trackButton(item, () => {
+                remember(q);
                 Music.play({ ...item, queue: items });
                 if (FD.closeKeyboard) FD.closeKeyboard();
             }, "music-result-item")));
         };
+        Music.refreshHistory = loadHistory;
+        loadHistory();
         input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 450); });
         input.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); run(); } });
         document.getElementById("music-search-clear").addEventListener("click", (e) => {
