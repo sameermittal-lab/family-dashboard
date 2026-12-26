@@ -23,6 +23,8 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   overlapping; tested at 1366x768, 1920x1080 and 4K at 100% and 200% scaling.
 - Density from the phone: All widgets, Essentials or Photos only, plus a switch
   per widget and *Use the recommended layout*. Positions stay configurable.
+- Photo shade strength is adjustable from the phone from 0–100. It affects only
+  the edge gradients behind text; the brighter default is 45.
 - New calendar card on the wall (up to 6 events). Clock and note colours left
   at the default white now follow the theme.
 - The on-screen keyboard shows its emoji row only for notes.

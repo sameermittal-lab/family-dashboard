@@ -110,6 +110,24 @@ def test_phone_sets_density_and_widget_visibility(open_page, full_server):
     assert probe.unexpected_errors() == []
 
 
+def test_phone_controls_photo_shade_strength(open_page, full_server):
+    wall, _ = _full_wall(open_page, full_server)
+    phone, probe = open_page("/remote", PHONE, base=full_server.url)
+    phone.click("#nav-settings")
+    phone.click("details[data-section='display'] > summary")
+    slider = phone.locator("#f-display-photoShade")
+    assert slider.count() == 1
+    try:
+        slider.evaluate("e => { e.value = '12'; e.dispatchEvent(new Event('input', {bubbles:true})); }")
+        phone.click("details[data-section='display'] button[type=submit]")
+        phone.wait_for_selector("#toast:has-text('Display and schedule saved')")
+        wait_for(lambda: wall.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--fd-photo-shade-opacity').trim()") == "0.12", page=wall)
+        assert json.loads(urllib.request.urlopen(full_server.url + "/api/config").read())["display"]["photoShade"] == 12  # noqa: S310
+    finally:
+        _post(full_server, "/api/config", {"display": {"photoShade": 45}})
+    assert probe.unexpected_errors() == []
+
+
 def test_every_theme_reaches_every_widget(open_page, full_server):
     page, _ = _full_wall(open_page, full_server)
     js = """id => { FD.applyTheme(id); const c = s => getComputedStyle(document.querySelector(s));

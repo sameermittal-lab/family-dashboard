@@ -1023,6 +1023,8 @@ function setupScreenSchedule() {
 function applyOverlayTheme() {
     FD.applyTheme(config.display.theme || "auto");
     document.documentElement.dataset.density = config.display.density || "all";
+    const shade = Math.max(0, Math.min(100, Number(config.display.photoShade ?? 45)));
+    document.documentElement.style.setProperty("--fd-photo-shade-opacity", String(shade / 100));
 }
 
 // ==================== PLAYBACK CONTROLS ====================

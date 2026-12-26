@@ -120,6 +120,7 @@ SECTIONS = [
     {"id": "display", "title": "Display and schedule", "fields": [
         f("display.theme", "Theme", "theme", options=themes.options()),
         e("display.density", "Widgets on the wall", DENSITIES),
+        i("display.photoShade", "Photo shade strength", 0, 100, help="Darkens only the photo edges behind text; 0 leaves the photo unshaded."),
         e("display.screenSchedule", "Screen schedule", [["always", "Always on"], ["custom", "Custom hours"]]),
         f("display.weekdayOn", "Weekdays on", "time12"), f("display.weekdayOff", "Weekdays off", "time12"),
         f("display.weekendOn", "Weekends on", "time12"), f("display.weekendOff", "Weekends off", "time12"),

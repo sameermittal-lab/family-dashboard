@@ -16,6 +16,7 @@
     --fd-shadow: rgba(0, 0, 0, 0.55);
     --fd-panel: rgba(25, 29, 32, 0.94);
     --fd-panel-text: #ffffff;
+    --fd-photo-shade-opacity: 0.45;
     --fd-top-bar: 0px;
     --fd-bottom-bar: 0px;
     --fd-burn-x: 0px;
@@ -32,7 +33,7 @@ body, .fd-card, .fd-ticker, #clock-overlay { transition: color 0.6s var(--fd-eas
     background:
         linear-gradient(180deg, var(--fd-shade) 0%, transparent 26%, transparent 64%, var(--fd-shade) 100%),
         linear-gradient(90deg, var(--fd-shade) 0%, transparent 34%, transparent 70%, var(--fd-shade) 100%);
-    opacity: 0.9; transition: opacity 0.6s var(--fd-ease);
+    opacity: var(--fd-photo-shade-opacity); transition: opacity 0.6s var(--fd-ease);
 }
 html[data-density="photos"] #photo-shade { background: linear-gradient(160deg, var(--fd-shade) 0%, transparent 28%); }
 

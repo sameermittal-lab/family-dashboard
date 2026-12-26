@@ -53,4 +53,5 @@ def test_documented_defaults_match_the_code():
     assert config_store.KEEP_BACKUPS == 10 and "newest 10" in ALL_DOCS
     cfg = json.loads((ROOT / "config.example.json").read_text())
     assert cfg["photos"]["scanInterval"] == 30 and "default every 30 minutes" in ALL_DOCS
+    assert cfg["display"]["photoShade"] == 45 and "default is 45" in ALL_DOCS
     assert "127.0.0.1" in ALL_DOCS and "0.0.0.0" not in ALL_DOCS

@@ -58,6 +58,8 @@ could not do that", or "The wall did not confirm").
   picks light or dark glass for each photo.
 - *Show or hide widgets*: one switch each for clock, weather, traffic,
   calendar, pinned notes, music, the news ticker and the stocks ticker.
+- *Photo shade strength*: a 0–100 slider that darkens only the photo edges
+  behind text. The default is 45; set it to 0 for an unshaded photo.
 - *Use the recommended layout* puts every card back in its combined-layout
   spot (clock top left, weather and traffic top right, calendar bottom left,
   notes and music bottom right, news along the bottom). Positions for each
