@@ -74,6 +74,18 @@ Describe 'Find-FdPython' {
     It 'rejects the Microsoft Store alias stub' {
         Test-FdPythonCandidate -Exe 'C:\Users\x\AppData\Local\Microsoft\WindowsApps\python.exe' | Should -BeNullOrEmpty
     }
+
+    It 'includes the setup-python root exposed by CI' {
+        $root = Join-Path $TestDrive 'hosted-python'
+        $expected = Join-Path $root 'python.exe'
+        $old = $env:pythonLocation
+        try {
+            $env:pythonLocation = $root
+            Get-FdPythonCandidates | Should -Contain $expected
+        } finally {
+            $env:pythonLocation = $old
+        }
+    }
 }
 
 Describe 'Find-FdBrowser' {

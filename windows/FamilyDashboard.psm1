@@ -176,8 +176,16 @@ function Get-FdPythonCandidates {
         if ($env:LOCALAPPDATA) { [void]$c.Add((Join-Path $env:LOCALAPPDATA "Programs\Python\Python$nodot\python.exe")) }
         if ($env:ProgramFiles) { [void]$c.Add((Join-Path $env:ProgramFiles "Python$nodot\python.exe")) }
     }
-    $onPath = Get-Command python.exe -ErrorAction SilentlyContinue -All
-    foreach ($cmd in @($onPath)) { if ($cmd -and $cmd.Source) { [void]$c.Add($cmd.Source) } }
+    # setup-python and other CI installers expose their selected interpreter through
+    # one of these roots. Prefer the explicit path because Windows PowerShell 5.1
+    # can omit an executable from Get-Command immediately after PATH is updated.
+    foreach ($root in @($env:pythonLocation, $env:Python_ROOT_DIR, $env:Python3_ROOT_DIR)) {
+        if ($root) { [void]$c.Add((Join-Path $root 'python.exe')) }
+    }
+    foreach ($name in @('python.exe', 'python')) {
+        $onPath = Get-Command $name -ErrorAction SilentlyContinue -All
+        foreach ($cmd in @($onPath)) { if ($cmd -and $cmd.Source) { [void]$c.Add($cmd.Source) } }
+    }
     return @($c | Select-Object -Unique)
 }
 
