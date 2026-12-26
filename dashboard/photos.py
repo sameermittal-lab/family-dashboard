@@ -46,7 +46,7 @@ try:
 except ImportError:
     pass
 
-manifest = {"photos": [], "lastScan": None, "scanning": False, "scanProgress": 0, "scanTotal": 0, "error": None}
+manifest = {"photos": [], "lastScan": None, "scanning": False, "scanPhase": None, "scanProgress": 0, "scanTotal": 0, "error": None}
 _manifest_lock = threading.Lock()
 _scan_lock = threading.Lock()
 _bad = set()
@@ -83,6 +83,7 @@ def load_cached_manifest():
         manifest["photos"] = [p for p in cached.get("photos", []) if isinstance(p, dict) and "id" in p]
         manifest["lastScan"] = cached.get("lastScan")
         manifest["scanning"] = False
+        manifest["scanPhase"] = None
     log.info(f"PHOTOS loaded {len(manifest['photos'])} photos from cache")
 
 
@@ -161,12 +162,14 @@ def scan_photos(photo_path, include_subfolders=True, full=False):
         return
     try:
         with _manifest_lock:
-            manifest.update(scanning=True, scanProgress=0, scanTotal=0)
+            manifest.update(scanning=True, scanPhase="connecting", scanProgress=0, scanTotal=0)
         if not _source_available(photo_path):
             with _manifest_lock:
                 manifest["error"] = "Photo folder is not reachable right now; showing cached photos"
             log.warning("PHOTOS source not reachable; keeping the last manifest")
             return
+        with _manifest_lock:
+            manifest.update(error=None, scanPhase="enumerating")
         with _manifest_lock:
             cached = {} if full else {p["path"]: p for p in manifest["photos"]}
         pattern = "**/*" if include_subfolders else "*"
@@ -182,7 +185,7 @@ def scan_photos(photo_path, include_subfolders=True, full=False):
                 continue
             to_process.append(f)
         with _manifest_lock:
-            manifest["scanTotal"] = len(to_process)
+            manifest.update(scanTotal=len(to_process), scanPhase="processing")
         log.info(f"PHOTOS found {len(all_files)} files, {len(to_process)} new or changed")
         fresh = {}
         for idx, f in enumerate(to_process):
@@ -196,7 +199,7 @@ def scan_photos(photo_path, include_subfolders=True, full=False):
         final = [fresh.get(str(f)) or cached.get(str(f)) for f in all_files]
         final = [p for p in final if p]
         with _manifest_lock:
-            manifest.update(photos=final, lastScan=time.strftime("%Y-%m-%d %H:%M:%S"), error=None)
+            manifest.update(photos=final, lastScan=time.strftime("%Y-%m-%d %H:%M:%S"), error=None, scanPhase="finalizing")
         save_manifest()
         log.info(f"PHOTOS scan complete: {len(final)} total ({len(fresh)} processed)")
         bus.publish("photos_changed")
@@ -204,6 +207,7 @@ def scan_photos(photo_path, include_subfolders=True, full=False):
     finally:
         with _manifest_lock:
             manifest["scanning"] = False
+            manifest["scanPhase"] = None
         _scan_lock.release()
 
 
@@ -266,7 +270,8 @@ def snapshot():
     with _manifest_lock:
         photos = [{k: v for k, v in p.items() if k != "path"} for p in manifest["photos"] if not p.get("bad")]
         return {"photos": photos, "lastScan": manifest["lastScan"], "scanning": manifest["scanning"],
-                "scanProgress": manifest["scanProgress"], "scanTotal": manifest["scanTotal"], "error": manifest["error"]}
+                "scanPhase": manifest["scanPhase"], "scanProgress": manifest["scanProgress"],
+                "scanTotal": manifest["scanTotal"], "error": manifest["error"]}
 
 
 def _find(pid):
@@ -339,6 +344,6 @@ def serve_photo(pid):
 
 def reset_for_tests():
     with _manifest_lock:
-        manifest.update(photos=[], lastScan=None, scanning=False, scanProgress=0, scanTotal=0, error=None)
+        manifest.update(photos=[], lastScan=None, scanning=False, scanPhase=None, scanProgress=0, scanTotal=0, error=None)
     _bad.clear()
     _source.update(available=None, checked_at=0.0)

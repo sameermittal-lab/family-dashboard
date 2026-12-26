@@ -80,6 +80,7 @@ def test_unreachable_source_keeps_last_manifest(client, library, home):
     photos.scan_photos(str(home / "nas-offline"), True)
     snap = client.get("/api/photos").get_json()
     assert len(photos.manifest["photos"]) == before and snap["scanning"] is False
+    assert snap["scanPhase"] is None
     assert "not reachable" in snap["error"]
 
 

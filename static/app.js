@@ -82,17 +82,26 @@ function staleNote(status) {
 async function loadPhotos() {
     const data = await fetchJSON("/api/photos");
     if (!data || !data.photos) return;
-    if (data.scanning && !data.photos.length) {
-        FD.setNotice("photos", `Scanning photos… ${data.scanProgress || 0} of ${data.scanTotal || "?"}`);
-        setTimeout(loadPhotos, 3000);
-        return;
-    }
-    FD.setNotice("photos", data.error ? "Photo folder is offline. Showing saved photos." : "");
     const wasEmpty = photos.length === 0;
+    if (data.scanning) {
+        const phase = data.scanPhase || "enumerating";
+        const messages = {
+            connecting: "Connecting to the photo folder…",
+            enumerating: `Reading photo folders… ${data.photos.length.toLocaleString()} saved photos remain available.`,
+            finalizing: "Finishing the photo scan…",
+        };
+        const message = phase === "processing"
+            ? `Processing photos… ${data.scanProgress || 0} of ${data.scanTotal || "?"}`
+            : (messages[phase] || "Scanning photos…");
+        FD.setNotice("photos", message);
+        setTimeout(loadPhotos, phase === "enumerating" ? 5000 : 3000);
+        if (!wasEmpty || !data.photos.length) return;
+    } else {
+        FD.setNotice("photos", data.error ? "Photo folder is offline. Showing saved photos." : "");
+    }
     photos = data.photos.filter(p => !FD.badPhotos.has(p.id));
     if (config.slideshow.shuffle) shuffleArray(photos);
     if (wasEmpty && photos.length && FD.started) { currentIndex = 0; startSlideshow(); }
-    if (data.scanning) setTimeout(loadPhotos, 5000);
 }
 
 function shuffleArray(arr) {

@@ -154,6 +154,18 @@ def test_note_html_is_shown_as_text(open_page, server):
     assert page.locator("#pinned-note img").count() == 0
 
 
+def test_scan_phase_replaces_stale_offline_warning(open_page):
+    page, probe = _wall(open_page)
+    page.route("**/api/photos", lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(
+        {"photos": [], "scanning": True, "scanPhase": "enumerating", "scanProgress": 0, "scanTotal": 0,
+         "error": "Photo folder is not reachable right now; showing cached photos"})))
+    page.evaluate("() => loadPhotos()")
+    page.wait_for_selector("#wall-status:not([hidden]):has-text('Reading photo folders')", timeout=5000)
+    assert "offline" not in page.locator("#wall-status-text").text_content().lower()
+    assert page.locator("#slide-current img").count() >= 1
+    assert probe.unexpected_errors() == []
+
+
 def test_broken_photo_is_skipped(open_page, server):
     page, probe = open_page("/", WALL_SIZES["1920x1080"])
     page.route("**/api/photo/**", lambda r: r.fulfill(status=404, body="{}", content_type="application/json"))

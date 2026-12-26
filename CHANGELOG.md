@@ -128,7 +128,9 @@ README ("Upgrading from v1").
   backups of every save (newest 10), last-good copy, automatic recovery from a
   corrupt file. Notes and config read-modify-write hold their locks.
 - Image work bounded: decompression-bomb guard back on (210 MP), 400 MB file
-  cap, two decode slots, display-sized cached copies.
+  cap, two decode slots, display-sized cached copies. Large NAS scans expose
+  Connecting, Reading folders, Processing and Finishing phases; cached photos
+  keep playing without a stale offline warning during enumeration.
 - External text escaped everywhere (RSS, stocks, calendar, notes, YouTube,
   commute); feeds fetched with timeouts and a size cap; last-known data when a
   service fails.

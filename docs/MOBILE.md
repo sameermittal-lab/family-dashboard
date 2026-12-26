@@ -89,7 +89,9 @@ on-screen keyboard.
 **Settings**: every setting, grouped by feature: photo folder
 (with a folder browser and Scan / Full rescan), slideshow, clock, weather,
 calendar, commute, news and stocks feeds, music, pinned-note style, voice,
-display schedule, photo effects, remote-access host names. API keys are
+display schedule, photo effects, remote-access host names. During a large NAS
+scan the wall distinguishes Connecting, Reading folders, Processing and
+Finishing; cached photos keep playing while enumeration runs. API keys are
 **write-only**: you can set or remove a key, never read it back.
 
 **Scheduled rest**: under Settings › Display and schedule, choose what happens
