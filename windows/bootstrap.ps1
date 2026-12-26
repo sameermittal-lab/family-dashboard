@@ -127,6 +127,7 @@ function Stop-ExistingDashboard {
 
 Say "=== Family Dashboard prerequisite check $(ConvertTo-FdIso) ==="
 if ($env:OS -ne 'Windows_NT') { Say 'This script runs only on Windows.' 'ERROR'; exit 1 }
+$priorTask = [bool](Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)
 
 try {
     $python = Find-FdPython
@@ -200,6 +201,11 @@ try {
     Say 'Prerequisites and dashboard installation completed successfully'
     exit 0
 } catch {
+    if ($priorTask) {
+        Enable-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null
+        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        Say 'The previous dashboard task was restored after setup failed' 'WARNING'
+    }
     Say $_.Exception.Message 'ERROR'
     exit 2
 }

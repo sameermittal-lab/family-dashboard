@@ -129,6 +129,28 @@ Describe 'browser launch helpers' {
     }
 }
 
+Describe 'Stop-FdProcessTree' {
+    It 'is a no-op when the process already exited' {
+        Mock -ModuleName FamilyDashboard Get-Process { $null }
+        Mock -ModuleName FamilyDashboard Invoke-FdNative { throw 'must not run' }
+        Stop-FdProcessTree -ProcessId 20200 | Should -BeFalse
+        Should -Invoke -ModuleName FamilyDashboard Invoke-FdNative -Times 0
+    }
+
+    It 'tolerates a process exiting between the check and taskkill' {
+        $script:processChecks = 0
+        $oldRoot = $env:SystemRoot
+        $env:SystemRoot = $TestDrive
+        try {
+            Mock -ModuleName FamilyDashboard Get-Process { $script:processChecks++; if ($script:processChecks -eq 1) { [pscustomobject]@{ Id = 20200 } } else { $null } }
+            Mock -ModuleName FamilyDashboard Invoke-FdNative { @{ ExitCode = 1; Output = @('not found') } }
+            Stop-FdProcessTree -ProcessId 20200 | Should -BeTrue
+        } finally {
+            $env:SystemRoot = $oldRoot
+        }
+    }
+}
+
 Describe 'supervisor request files' {
     It 'processes requests oldest first and records the result in done/' {
         $p = Get-FdPaths -HomeDir (Join-Path $TestDrive 'home')

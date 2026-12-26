@@ -70,8 +70,9 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   prerequisites and installs only missing packages through winget.
 - Setup stops the existing scheduled supervisor, a manual `start.bat` loop and
   only this dashboard's backend/browser processes after prerequisite checks,
-  then restarts the supervised dashboard after installation. A failed install
-  restores the previous scheduled task.
+  then restarts the supervised dashboard after installation. A process that
+  exits during shutdown is treated as already stopped, and any later setup
+  failure restores the previous scheduled task.
 - A newly installed or disconnected Tailscale client opens for sign-in; once
   connected, setup configures private Serve access automatically.
 

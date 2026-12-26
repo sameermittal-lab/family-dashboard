@@ -274,7 +274,13 @@ function Get-FdProcessesByCommandLine {
 
 function Stop-FdProcessTree {
     param([Parameter(Mandatory)][int]$ProcessId)
-    & taskkill.exe /PID $ProcessId /T /F 2>&1 | Out-Null
+    if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { return $false }
+    $taskkill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
+    $result = Invoke-FdNative -Exe $taskkill -Arguments @('/PID', "$ProcessId", '/T', '/F')
+    if ($result.ExitCode -ne 0 -and (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) {
+        throw "Could not stop process $ProcessId (taskkill exit $($result.ExitCode))"
+    }
+    return $true
 }
 
 function Get-FdPendingRequests {
