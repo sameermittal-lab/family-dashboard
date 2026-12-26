@@ -5,7 +5,7 @@
     "clock": {"show": true, "position": "tl", "fontFamily": "Segoe UI", "fontSize": 120, "fontWeight": "200", "color": "#ffffff", "format": "12", "italic": false, "showSeconds": false, "showDate": true, "dateFontSize": 30, "dateFormat": "long"},
     "weather": {"show": true, "source": "openmeteo", "apiKey": "", "position": "tr", "size": "normal", "unit": "f", "defaultView": "hourly", "city": "Seattle, WA", "opacity": 70, "scale": 100, "fontScale": 100},
     "commute": {"show": true, "commute1": {"enabled": false, "label": "", "from": "", "to": "", "schedule": "morning"}, "commute2": {"enabled": false, "label": "", "from": "", "to": "", "schedule": "morning"}, "googleMapsApiKey": "", "position": "tr"},
-    "news": {"show": true, "style": "ticker", "position": "bottom", "height": 52, "fontSize": 20, "speed": "150", "font": "Outfit", "feeds": ["https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml", "https://feeds.a.dj.com/rss/RSSWorldNews.xml"], "refreshInterval": 15},
+    "news": {"show": true, "style": "ticker", "position": "bottom", "height": 52, "fontSize": 20, "speed": 150, "font": "Outfit", "feeds": ["https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml", "https://feeds.a.dj.com/rss/RSSWorldNews.xml"], "refreshInterval": 15},
     "stocks": {"show": false, "height": 46, "fontSize": 18, "feeds": []},
     "music": {"show": false, "position": "br", "youtubeApiKey": "", "volume": 60, "scale": 100},
     "calendar": {"connected": false, "daysToShow": 3, "showWidget": true, "widgetPosition": "bl", "widgetEvents": 3, "embedUrl": "", "zoom": 100, "agendaFontSize": 18},

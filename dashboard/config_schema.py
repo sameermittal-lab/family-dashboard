@@ -93,8 +93,12 @@ SECTIONS = [
     {"id": "news", "title": "News ticker", "fields": [
         b("news.show", "Show news"), e("news.style", "Style", [["ticker", "Ticker"], ["cards", "Cards"]]),
         e("news.position", "Position", [["bottom", "Bottom"], ["top", "Top"]]), f("news.feeds", "RSS feeds", "urllist", maxItems=20),
-        i("news.refreshInterval", "Refresh (minutes)", 5, 240), i("news.height", "Height", 24, 120), i("news.fontSize", "Text size", 10, 48),
-        i("news.speed", "Scroll speed", 50, 1000), e("news.font", "Font", FONTS),
+        i("news.refreshInterval", "Check sources every (minutes)", 5, 240,
+          help="Controls RSS downloads only. It does not restart or change the ticker scroll."),
+        i("news.height", "Height", 24, 120), i("news.fontSize", "Text size", 10, 48),
+        i("news.speed", "Scroll speed (pixels/second)", 50, 1000,
+          help="Higher is faster. This changes movement only; it does not refresh the news."),
+        e("news.font", "Font", FONTS),
     ]},
     {"id": "stocks", "title": "Stocks ticker", "fields": [
         b("stocks.show", "Show stocks"), f("stocks.feeds", "Stock RSS feeds", "urllist", maxItems=20),

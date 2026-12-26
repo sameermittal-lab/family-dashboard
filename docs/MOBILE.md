@@ -87,6 +87,13 @@ calendar, commute, news and stocks feeds, music, pinned-note style, voice,
 display schedule, photo effects, remote-access host names. API keys are
 **write-only**: you can set or remove a key, never read it back.
 
+**News ticker**: *Check sources every* controls only how often the PC downloads
+RSS updates. *Scroll speed* controls only movement in pixels per second. Checking
+feeds no longer resets an unchanged ticker, so headlines already in motion keep
+their position. Duplicate stories from multiple feeds are collapsed to one.
+The wall checks its local cache every minute and adopts a changed article list
+when a background refresh finishes.
+
 **System**: health, wall display status, service status with latency and error
 type, restart browser, restart dashboard, check for update, update now, roll
 back, redacted logs, and a downloadable support bundle.

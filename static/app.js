@@ -63,7 +63,9 @@ async function init() {
     setInterval(loadNotes, 120000);
     setInterval(loadWeather, 600000);
     setInterval(loadCommute, 300000);
-    setInterval(loadNews, (config.news.refreshInterval || 15) * 60000);
+    // Poll the local cache once a minute. The backend alone decides when RSS
+    // sources are due, so changing refresh interval never restarts the ticker.
+    setInterval(loadNews, 60000);
 }
 
 // Live data with a last-known fallback (see FD.fetchJSON in wall-core.js).
@@ -513,6 +515,9 @@ function setupWeatherToggle() {
 }
 
 // ==================== NEWS ====================
+let newsSignature = null;
+let newsRetryTimer = null;
+
 async function loadNews(force) {
     if (!config.news.show) {
         document.getElementById("news-ticker").style.display = "none";
@@ -522,23 +527,31 @@ async function loadNews(force) {
     }
     const url = force ? "/api/news?force=true" : "/api/news";
     const data = await fetchJSON(url);
-    if (!data || !data.articles || !data.articles.length) return;
+    if (!data) return;
+    clearTimeout(newsRetryTimer);
+    if (data.loading || data.refreshing) newsRetryTimer = setTimeout(() => loadNews(false), 2500);
+    if (!data.articles || !data.articles.length) return;
 
-    // Ticker
-    const tickerEl = document.getElementById("ticker-content");
-    let tickerHTML = "";
-    data.articles.forEach(a => {
-        tickerHTML += `<span class="ticker-item"><span class="ticker-source">${escapeHTML(a.source)}</span> ${escapeHTML(a.title)}</span><span class="ticker-sep">•</span>`;
-    });
-    tickerEl.innerHTML = tickerHTML + tickerHTML; // duplicate for seamless loop
+    // Refresh interval controls source downloads; it must not reset the visual
+    // scroll when the article list did not change. A stable signature preserves
+    // the animation position while the backend checks feeds in the background.
+    const signature = JSON.stringify(data.articles.map((a) => [a.source, a.title, a.link || ""]));
+    if (signature !== newsSignature) {
+        const tickerEl = document.getElementById("ticker-content");
+        let tickerHTML = "";
+        data.articles.forEach(a => {
+            tickerHTML += `<span class="ticker-item"><span class="ticker-source">${escapeHTML(a.source)}</span> ${escapeHTML(a.title)}</span><span class="ticker-sep">•</span>`;
+        });
+        tickerEl.innerHTML = tickerHTML + tickerHTML; // second copy makes the loop seamless
 
-    // Cards
-    const cardsEl = document.getElementById("news-cards");
-    let cardsHTML = "";
-    data.articles.slice(0, 5).forEach(a => {
-        cardsHTML += `<div class="news-card"><span class="news-card-source">${escapeHTML(a.source)}</span><span class="news-card-title">${escapeHTML(a.title)}</span></div>`;
-    });
-    cardsEl.innerHTML = cardsHTML;
+        const cardsEl = document.getElementById("news-cards");
+        let cardsHTML = "";
+        data.articles.slice(0, 5).forEach(a => {
+            cardsHTML += `<div class="news-card"><span class="news-card-source">${escapeHTML(a.source)}</span><span class="news-card-title">${escapeHTML(a.title)}</span></div>`;
+        });
+        cardsEl.innerHTML = cardsHTML;
+        newsSignature = signature;
+    }
 
     if (config.news.style === "ticker") {
         document.getElementById("news-ticker").style.display = "flex";
@@ -547,7 +560,6 @@ async function loadNews(force) {
         document.getElementById("news-ticker").style.display = "none";
         document.getElementById("news-cards").style.display = "flex";
     }
-    // Apply font sizes after content is loaded
     applyNewsTickerStyle();
 }
 

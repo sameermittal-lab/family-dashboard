@@ -56,6 +56,21 @@ def test_news_titles_are_plain_text_and_links_safe(home, monkeypatch):
     assert {a["link"] for a in articles} == {"", "https://news.test/a"}
 
 
+def test_news_deduplicates_cross_feed_titles_and_keeps_stable_order(home, monkeypatch):
+    now = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
+    feed_a = rss([("Markets rally", "https://n.test/shared", now), ("Unique A", "https://n.test/a", now)])
+    feed_b = rss([("Markets rally!", "https://n.test/shared?tracking=1", now), ("Unique B", "https://n.test/b", now)])
+    _route(monkeypatch, {
+        "https://feed-a.test": lambda: FakeResponse(body=feed_a),
+        "https://feed-b.test": lambda: FakeResponse(body=feed_b),
+    })
+    first = feeds.fetch_news(["https://feed-a.test/rss", "https://feed-b.test/rss"])
+    assert [a["title"] for a in first] == ["Markets rally", "Unique A", "Unique B"]
+    feeds._feed_state.clear()
+    second = feeds.fetch_news(["https://feed-a.test/rss", "https://feed-b.test/rss"])
+    assert [a["title"] for a in second] == ["Markets rally", "Unique A", "Unique B"]
+
+
 def test_news_feed_failure_keeps_previous_articles(home, monkeypatch):
     now = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
     _route(monkeypatch, {"https://feed.test": FakeResponse(body=rss([("One", "https://n.test/1", now)]))})

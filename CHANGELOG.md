@@ -28,6 +28,10 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
 - The phone mirrors wall state every two seconds: photo position, slideshow
   running/paused, screen state and the open panel. Active controls update when
   the wall changes locally or from another phone.
+- News refresh and ticker movement are independent: RSS checks happen in the
+  background, unchanged articles no longer restart the animation, and cross-feed
+  duplicate headlines collapse to one. The wall adopts changed cached news
+  within a minute.
 - New calendar card on the wall (up to 6 events). Clock and note colours left
   at the default white now follow the theme.
 - The on-screen keyboard shows its emoji row only for notes.

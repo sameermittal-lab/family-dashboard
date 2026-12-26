@@ -128,6 +128,29 @@ def test_phone_controls_photo_shade_strength(open_page, full_server):
     assert probe.unexpected_errors() == []
 
 
+def test_news_refresh_does_not_restart_scroll_and_speed_is_independent(open_page, full_server):
+    wall, _ = _full_wall(open_page, full_server)
+    ticker = wall.locator("#ticker-content")
+    _post(full_server, "/api/config", {"news": {"speed": 50}})
+    wait_for(lambda: wall.evaluate("() => config.news.speed") == 50, page=wall)
+    ticker.evaluate("e => { e.dataset.keep = 'same-node'; }")
+    before = float(ticker.evaluate("e => parseFloat(getComputedStyle(e).animationDuration)"))
+    try:
+        _post(full_server, "/api/config", {"news": {"refreshInterval": 5}})
+        wait_for(lambda: wall.evaluate("() => config.news.refreshInterval") == 5, page=wall)
+        wall.wait_for_timeout(1000)
+        assert ticker.get_attribute("data-keep") == "same-node", "unchanged headlines must not rebuild the ticker"
+        after_refresh = float(ticker.evaluate("e => parseFloat(getComputedStyle(e).animationDuration)"))
+        assert after_refresh == before, "RSS refresh cadence must not affect scroll speed"
+
+        _post(full_server, "/api/config", {"news": {"speed": 300}})
+        wait_for(lambda: wall.evaluate("() => config.news.speed") == 300, page=wall)
+        faster = float(ticker.evaluate("e => parseFloat(getComputedStyle(e).animationDuration)"))
+        assert faster < before and ticker.get_attribute("data-keep") == "same-node"
+    finally:
+        _post(full_server, "/api/config", {"news": {"refreshInterval": 15, "speed": 150}})
+
+
 def test_phone_scales_compact_music_widget(open_page, full_server):
     wall, _ = _full_wall(open_page, full_server)
     phone, probe = open_page("/remote", PHONE, base=full_server.url)

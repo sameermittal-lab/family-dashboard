@@ -180,10 +180,26 @@ def fetch_news(feeds):
             if title:
                 articles.append({"source": source, "title": title, "link": safe_link(entry.get("link")),
                                  "published": plain_text(entry.get("published", ""), 64), "_ts": ts or 0, "_feed": url})
+    # Keep the feed order stable for undated entries. Randomising them made an
+    # unchanged feed look new to the wall and restarted the ticker animation.
     dated = sorted((a for a in articles if a["_ts"]), key=lambda a: a["_ts"], reverse=True)
     undated = [a for a in articles if not a["_ts"]]
-    random.shuffle(undated)
-    final = (dated + undated)[:NEWS_CAP]
+    ordered = dated + undated
+
+    # Feeds often repeat the same story with tracking links or punctuation
+    # differences. Keep the newest copy so one story occupies one ticker slot.
+    seen_titles, seen_links, unique = set(), set(), []
+    for article in ordered:
+        title_key = re.sub(r"[^a-z0-9]+", " ", article["title"].lower()).strip()
+        link_key = article["link"].split("#", 1)[0].rstrip("/") if article["link"] else ""
+        if (title_key and title_key in seen_titles) or (link_key and link_key in seen_links):
+            continue
+        if title_key:
+            seen_titles.add(title_key)
+        if link_key:
+            seen_links.add(link_key)
+        unique.append(article)
+    final = unique[:NEWS_CAP]
     if final:
         news_cache.update(articles=final, lastFetch=now, error=None if failures < len(feeds) else "all feeds failed")
     else:
@@ -218,7 +234,7 @@ def news(force=False):
     if force or time.time() - news_cache["lastFetch"] > interval:
         _refresh_async("news", lambda: fetch_news(feeds))
     return {"articles": _public_articles(news_cache["articles"]), **_with_age(news_cache, "articles"),
-            "loading": not news_cache["lastFetch"] and bool(feeds)}
+            "loading": not news_cache["lastFetch"] and bool(feeds), "refreshing": _locks["news"].locked()}
 
 
 def news_refresh_loop():
