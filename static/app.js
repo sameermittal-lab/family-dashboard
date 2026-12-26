@@ -1200,6 +1200,7 @@ function setupPanels() {
 
     document.getElementById("btn-calendar").addEventListener("click", e => { e.stopPropagation(); closeAll(); cal.classList.toggle("panel-visible"); });
     document.getElementById("btn-settings").addEventListener("click", e => { e.stopPropagation(); closeAll(); FD.openSettings(); });
+    document.getElementById("btn-qr").addEventListener("click", e => { e.stopPropagation(); closeAll(); FD.showOnboarding(120); });
     document.getElementById("btn-notes").addEventListener("click", e => { e.stopPropagation(); closeAll(); notes.classList.toggle("panel-visible"); });
     document.getElementById("btn-close-calendar").addEventListener("click", closeAll);
     document.getElementById("btn-close-notes").addEventListener("click", () => notes.classList.remove("panel-visible"));

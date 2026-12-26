@@ -113,6 +113,16 @@ def test_scheduled_off_shows_clock_reason_and_wake_button(open_page, server):
         _post(server, "/api/config", {"display": {"screenSchedule": "always", "offMode": "clock"}})
 
 
+def test_wall_bottom_controls_show_phone_qr(open_page):
+    page, probe = _wall(open_page)
+    page.mouse.click(960, 540)
+    page.wait_for_selector("#control-dock", state="visible")
+    page.click("#btn-qr")
+    page.wait_for_selector("#onboarding-card:not([hidden])", timeout=10000)
+    assert page.locator("#btn-qr").get_attribute("aria-label") == "Show phone QR code"
+    assert probe.unexpected_errors() == []
+
+
 def test_phone_access_card_on_request(open_page, server):
     page, _ = _wall(open_page)
     _post(server, "/api/actions/show_onboarding", {"seconds": 30})

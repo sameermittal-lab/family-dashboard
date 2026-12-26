@@ -27,8 +27,8 @@ Cost: Tailscale's free personal plan is enough.
    can also type `https://<pc-name>.<tailnet>.ts.net/remote`. Add it to the home
    screen for one-tap access.
 
-To show the QR code again later: phone › System › *Show QR code on the wall*,
-or open Settings on the wall itself.
+To show the QR code again later: tap the **QR button** in the wall's bottom
+controls, or use phone › System › *Show QR code on the wall*.
 
 If `tailscale serve` failed: check step 2, then run on the PC
 `tailscale serve --bg http://127.0.0.1:5000` in a terminal and read its message.

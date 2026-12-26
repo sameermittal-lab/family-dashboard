@@ -35,6 +35,8 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
 - Scheduled-off hours can show a dim analog clock, the next on-time and a
   one-hour wake button. A setting retains the option to turn the monitor fully
   off; the phone can wake either mode for one hour.
+- The wall's bottom control dock now has a QR button for reopening phone
+  onboarding without entering Settings.
 - New calendar card on the wall (up to 6 events). Clock and note colours left
   at the default white now follow the theme.
 - The on-screen keyboard shows its emoji row only for notes.
