@@ -102,6 +102,7 @@ SECTIONS = [
     ]},
     {"id": "music", "title": "Music", "fields": [
         b("music.show", "Show music player"), e("music.position", "Position", CORNERS),
+        i("music.scale", "Music widget scale (%)", 50, 150, help="Scales only the compact wall music card; the phone and expanded player stay full size."),
         i("music.volume", "Starting music volume", 0, 100),
         f("music.youtubeApiKey", "YouTube Data API key", "secret"),
     ]},

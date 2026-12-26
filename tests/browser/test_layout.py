@@ -128,6 +128,26 @@ def test_phone_controls_photo_shade_strength(open_page, full_server):
     assert probe.unexpected_errors() == []
 
 
+def test_phone_scales_compact_music_widget(open_page, full_server):
+    wall, _ = _full_wall(open_page, full_server)
+    phone, probe = open_page("/remote", PHONE, base=full_server.url)
+    phone.click("#nav-settings")
+    phone.click("details[data-section='music'] > summary")
+    slider = phone.locator("#f-music-scale")
+    assert slider.count() == 1
+    original_width = wall.locator("#music-widget").bounding_box()["width"]
+    try:
+        slider.evaluate("e => { e.value = '65'; e.dispatchEvent(new Event('input', {bubbles:true})); }")
+        phone.click("details[data-section='music'] button[type=submit]")
+        phone.wait_for_selector("#toast:has-text('Music saved')")
+        wait_for(lambda: wall.evaluate("() => getComputedStyle(document.getElementById('music-widget')).zoom") == "0.65", page=wall)
+        assert wall.locator("#music-widget").bounding_box()["width"] < original_width * 0.75
+        assert json.loads(urllib.request.urlopen(full_server.url + "/api/config").read())["music"]["scale"] == 65  # noqa: S310
+    finally:
+        _post(full_server, "/api/config", {"music": {"scale": 100}})
+    assert probe.unexpected_errors() == []
+
+
 def test_zero_photo_effect_values_are_not_replaced_by_defaults(open_page, full_server):
     wall, _ = _full_wall(open_page, full_server)
     try:

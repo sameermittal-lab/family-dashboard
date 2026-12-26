@@ -71,8 +71,10 @@ the card shows *Turn on music* instead and the wall loads nothing from YouTube):
 what is playing on the wall with artwork and progress, previous, play/pause,
 next, mute, volume, search with the phone's own keyboard, and *Up next*. Tap a
 search result or a queued song to play it on the wall. The wall plays the
-sound; the phone is the remote. On the wall itself, the search button on the
-music card opens a panel that uses the on-screen keyboard.
+sound; the phone is the remote. In Settings › Music, *Music widget scale* sizes
+only the compact wall card from 50–150%; the phone and expanded player stay
+full size. On the wall itself, the search button opens a panel that uses the
+on-screen keyboard.
 
 **Notes**: post, pin to the wall, unpin, delete.
 

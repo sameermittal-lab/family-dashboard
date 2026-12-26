@@ -1240,7 +1240,10 @@ function applyConfig() {
     if (config.commute.show === false) document.getElementById("commute-widget").style.display = "none";
     applyPosition(document.getElementById("calendar-widget"), config.calendar.widgetPosition || "bl");
     if (config.calendar.showWidget === false) document.getElementById("calendar-widget").style.display = "none";
-    applyPosition(document.getElementById("music-widget"), config.music.position || "br");
+    const musicEl = document.getElementById("music-widget");
+    applyPosition(musicEl, config.music.position || "br");
+    const musicScale = Math.max(50, Math.min(150, Number(config.music.scale ?? 100))) / 100;
+    musicEl.style.zoom = musicScale === 1 ? "" : String(musicScale);
     const pinnedEl = document.getElementById("pinned-note");
     applyPosition(pinnedEl, config.notes.overlayPosition || "br");
     if (config.notes.showOverlay === false) pinnedEl.style.display = "none";

@@ -7,7 +7,7 @@
     "commute": {"show": true, "commute1": {"enabled": false, "label": "", "from": "", "to": "", "schedule": "morning"}, "commute2": {"enabled": false, "label": "", "from": "", "to": "", "schedule": "morning"}, "googleMapsApiKey": "", "position": "tr"},
     "news": {"show": true, "style": "ticker", "position": "bottom", "height": 52, "fontSize": 20, "speed": "150", "font": "Outfit", "feeds": ["https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml", "https://feeds.a.dj.com/rss/RSSWorldNews.xml"], "refreshInterval": 15},
     "stocks": {"show": false, "height": 46, "fontSize": 18, "feeds": []},
-    "music": {"show": false, "position": "br", "youtubeApiKey": "", "volume": 60},
+    "music": {"show": false, "position": "br", "youtubeApiKey": "", "volume": 60, "scale": 100},
     "calendar": {"connected": false, "daysToShow": 3, "showWidget": true, "widgetPosition": "bl", "widgetEvents": 3, "embedUrl": "", "zoom": 100, "agendaFontSize": 18},
     "notes": {"showOverlay": true, "overlayFont": "Segoe UI", "overlayFontSize": 22, "overlayColor": "#ffffff", "overlayWeight": "400", "overlayItalic": false, "overlayWidth": 360, "overlayOpacity": 50, "overlayPosition": "br"},
     "voice": {"enabled": false, "geminiApiKey": "", "model": "gemini-2.5-flash-lite", "warmTimeout": 15},

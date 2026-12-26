@@ -25,7 +25,8 @@ your phone.
   per widget and a one-tap recommended layout.
 - **Compact music player** on the wall and the phone: previous, play/pause,
   next, mute, volume, search, artwork, progress and up next. Search on the wall
-  uses the on-screen keyboard. With music turned off nothing from YouTube loads.
+  uses the on-screen keyboard. The compact wall card scales independently from
+  50–150% in phone Settings. With music turned off nothing from YouTube loads.
 - **Unattended on Windows**: a PowerShell supervisor started by Task Scheduler
   restarts the backend on crashes *and* hangs, relaunches the kiosk browser if
   it is closed or freezes, backs off instead of looping, logs every recovery,
