@@ -48,6 +48,19 @@ def test_scan_skips_bad_and_huge_images_without_crashing(client, library, caplog
     assert "Beach" not in log_text and "Family Pictures" not in log_text and "broken" not in log_text
 
 
+def test_cached_unc_paths_rebase_without_changing_photo_ids(home):
+    entries = [
+        {"id": "old-id-1", "path": r"\\RAYAVAULT\Photos Store\PhotoFrame\2025\one.jpg"},
+        {"id": "old-id-2", "path": r"\\RAYAVAULT\Photos Store\PhotoFrame\2026\two.jpg"},
+    ]
+    changed = photos._rebase_cached_paths(entries, r"\\192.168.50.219\Photos Store\PhotoFrame")
+    assert changed == 2
+    assert entries == [
+        {"id": "old-id-1", "path": r"\\192.168.50.219\Photos Store\PhotoFrame\2025\one.jpg"},
+        {"id": "old-id-2", "path": r"\\192.168.50.219\Photos Store\PhotoFrame\2026\two.jpg"},
+    ]
+
+
 def test_full_scan_reuses_unchanged_metadata_and_only_retries_bad_files(library, monkeypatch):
     _scan(library)
     original = photos.process_single_file

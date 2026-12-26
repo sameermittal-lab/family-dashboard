@@ -132,7 +132,9 @@ README ("Upgrading from v1").
   Connecting, Reading folders, Processing and Finishing phases; cached photos
   keep playing without a stale offline warning during enumeration. Full rescan
   reuses metadata for unchanged files and retries only changed or previously
-  unreadable files instead of decoding the entire NAS again.
+  unreadable files instead of decoding the entire NAS again. Switching the same
+  library between hostname and IP UNC roots rebases cached paths while preserving
+  photo ids and display copies.
 - External text escaped everywhere (RSS, stocks, calendar, notes, YouTube,
   commute); feeds fetched with timeouts and a size cap; last-known data when a
   service fails.

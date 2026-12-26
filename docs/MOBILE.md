@@ -92,7 +92,9 @@ calendar, commute, news and stocks feeds, music, pinned-note style, voice,
 display schedule, photo effects, remote-access host names. Full rescan performs
 a complete inventory but reuses unchanged photo metadata; it retries only files
 that changed or were previously unreadable, so a NAS library is not decoded from
-scratch. During a large NAS
+scratch. If the same library changes from a hostname UNC path to an IP UNC
+path, cached metadata and display copies are rebased to the new root instead of
+being treated as thousands of new photos. During a large NAS
 scan the wall distinguishes Connecting, Reading folders, Processing and
 Finishing; cached photos keep playing while enumeration runs. API keys are
 **write-only**: you can set or remove a key, never read it back.

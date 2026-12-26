@@ -14,7 +14,9 @@ Robustness rules:
 import hashlib
 import json
 import logging
+import ntpath
 import os
+import posixpath
 import threading
 import time
 from pathlib import Path
@@ -51,6 +53,7 @@ _manifest_lock = threading.Lock()
 _scan_lock = threading.Lock()
 _bad = set()
 _source = {"available": None, "checked_at": 0.0}
+_manifest_source = None
 _face_cascade = None
 
 bp = Blueprint("photos", __name__)
@@ -71,6 +74,7 @@ def photo_id(path):
 
 
 def load_cached_manifest():
+    global _manifest_source
     try:
         with open(_manifest_path(), encoding="utf-8") as f:
             cached = json.load(f)
@@ -84,13 +88,60 @@ def load_cached_manifest():
         manifest["lastScan"] = cached.get("lastScan")
         manifest["scanning"] = False
         manifest["scanPhase"] = None
+    _manifest_source = cached.get("sourcePath") if isinstance(cached.get("sourcePath"), str) else None
     log.info(f"PHOTOS loaded {len(manifest['photos'])} photos from cache")
 
 
 def save_manifest():
     with _manifest_lock:
-        data = {"photos": list(manifest["photos"]), "lastScan": manifest["lastScan"]}
+        data = {"photos": list(manifest["photos"]), "lastScan": manifest["lastScan"], "sourcePath": _manifest_source}
     atomic_write_json(_manifest_path(), data, indent=None)
+
+
+def _path_module(path):
+    return ntpath if str(path).startswith("\\\\") or (len(str(path)) > 1 and str(path)[1] == ":") else posixpath
+
+
+def _rebase_cached_paths(entries, new_root):
+    """Keep cached metadata/display ids when the same library changes UNC host.
+
+    Legacy manifests did not record their source root, so infer the common root.
+    A stored sourcePath is used on every subsequent change.
+    """
+    global _manifest_source
+    paths_in_cache = [p.get("path") for p in entries if isinstance(p.get("path"), str)]
+    if not paths_in_cache:
+        _manifest_source = str(new_root)
+        return 0
+    module = _path_module(paths_in_cache[0])
+    old_root = _manifest_source
+    if not old_root:
+        try:
+            old_root = module.commonpath(paths_in_cache)
+        except ValueError:
+            old_root = None
+        if old_root and (old_root in paths_in_cache or module.splitext(old_root)[1].lower() in (SUPPORTED_EXT | VIDEO_EXT)):
+            old_root = module.dirname(old_root)
+    if not old_root or module.normcase(module.normpath(old_root)) == module.normcase(module.normpath(str(new_root))):
+        _manifest_source = str(new_root)
+        return 0
+    changed = 0
+    for entry in entries:
+        old_path = entry.get("path")
+        if not isinstance(old_path, str):
+            continue
+        try:
+            relative = module.relpath(old_path, old_root)
+        except ValueError:
+            continue
+        if relative == module.pardir or relative.startswith(module.pardir + module.sep):
+            continue
+        entry["path"] = module.join(str(new_root), relative)
+        changed += 1
+    _manifest_source = str(new_root)
+    if changed:
+        log.info(f"PHOTOS rebased {changed} cached entries after the photo source changed")
+    return changed
 
 
 def _open_bounded(path):
@@ -171,7 +222,10 @@ def scan_photos(photo_path, include_subfolders=True, full=False):
         with _manifest_lock:
             manifest.update(error=None, scanPhase="enumerating")
         with _manifest_lock:
+            rebased = _rebase_cached_paths(manifest["photos"], photo_path)
             cached = {p["path"]: p for p in manifest["photos"]}
+        if rebased:
+            save_manifest()
         if full:
             _bad.clear()
             log.info("PHOTOS full inventory requested; unchanged metadata will be reused and unreadable files retried")
@@ -346,7 +400,9 @@ def serve_photo(pid):
 
 
 def reset_for_tests():
+    global _manifest_source
     with _manifest_lock:
         manifest.update(photos=[], lastScan=None, scanning=False, scanPhase=None, scanProgress=0, scanTotal=0, error=None)
+    _manifest_source = None
     _bad.clear()
     _source.update(available=None, checked_at=0.0)
