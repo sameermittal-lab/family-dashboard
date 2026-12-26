@@ -128,6 +128,16 @@ def test_phone_controls_photo_shade_strength(open_page, full_server):
     assert probe.unexpected_errors() == []
 
 
+def test_zero_photo_effect_values_are_not_replaced_by_defaults(open_page, full_server):
+    wall, _ = _full_wall(open_page, full_server)
+    try:
+        _post(full_server, "/api/config", {"effects": {"blur": 0, "seam": 0}})
+        wait_for(lambda: wall.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--fx-seam').trim()") == "0px", page=wall)
+        assert wall.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--fx-blur').trim()") == "0px"
+    finally:
+        _post(full_server, "/api/config", {"effects": {"blur": 60, "seam": 60}})
+
+
 def test_every_theme_reaches_every_widget(open_page, full_server):
     page, _ = _full_wall(open_page, full_server)
     js = """id => { FD.applyTheme(id); const c = s => getComputedStyle(document.querySelector(s));

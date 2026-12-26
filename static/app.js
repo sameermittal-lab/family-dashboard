@@ -443,12 +443,12 @@ function renderWeather(data) {
 
 function applyPhotoEffects() {
     const fx = config.effects || FX_DEFAULTS;
-    const blur = fx.blur || 60;
-    const brightness = (fx.brightness || 30) / 100;
-    const saturation = (fx.saturation || 130) / 100;
+    const blur = fx.blur ?? 60;
+    const brightness = (fx.brightness ?? 30) / 100;
+    const saturation = (fx.saturation ?? 130) / 100;
     const fade = fx.fade !== false;
-    const fadeInt = fx.fadeIntensity || 85;
-    const seam = fx.seam || 60;
+    const fadeInt = fx.fadeIntensity ?? 85;
+    const seam = fx.seam ?? 60;
 
     // Update CSS custom properties on the slideshow container
     const root = document.documentElement;
