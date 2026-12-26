@@ -145,7 +145,11 @@ function Test-FdPythonCandidate {
     if (($PrefixArgs.Count -eq 0) -and -not (Test-Path -LiteralPath $Exe)) { return $null }
     if ($Exe -like '*\Microsoft\WindowsApps\*') { return $null }
     try {
-        $pyArgs = $PrefixArgs + @('-c', 'import sys, venv; print("%d.%d" % sys.version_info[:2])')
+        # Keep the -c program free of embedded quote characters. Windows
+        # PowerShell 5.1's legacy native-argument marshalling strips those
+        # quotes and would turn print("%d.%d" ...) into invalid Python.
+        $probe = 'import sys,venv;print(str(sys.version_info[0])+chr(46)+str(sys.version_info[1]))'
+        $pyArgs = $PrefixArgs + @('-c', $probe)
         $out = & $Exe @pyArgs 2>$null
         if ($LASTEXITCODE -ne 0) { return $null }
         $v = ($out | Select-Object -Last 1)

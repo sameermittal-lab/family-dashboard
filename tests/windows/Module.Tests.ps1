@@ -86,6 +86,10 @@ Describe 'Find-FdPython' {
             $env:pythonLocation = $old
         }
     }
+
+    It 'probes the real test interpreter through native argument marshalling' -Skip:(-not $env:FD_TEST_PYTHON) {
+        Test-FdPythonCandidate -Exe $env:FD_TEST_PYTHON | Should -Match '^3\.(11|12|13|14)$'
+    }
 }
 
 Describe 'Find-FdBrowser' {
