@@ -31,14 +31,14 @@ Describe 'supervisor.ps1' -Tag Integration -Skip:(-not $OnWindows) {
 
     It 'restarts the backend after it is killed' {
         $before = Get-BootId
-        foreach ($p in (Get-Backend)) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+        foreach ($proc in (Get-Backend)) { Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue }
         Wait-Until { $b = Get-BootId; $b -and $b -ne $before } 90 | Should -BeTrue
     }
 
     It 'restarts the backend when it hangs' {
         Add-Type -Namespace Fd -Name Nt -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(System.IntPtr h);'
         $before = Get-BootId
-        foreach ($p in (Get-Backend)) { [Fd.Nt]::NtSuspendProcess((Get-Process -Id $p.ProcessId).Handle) | Out-Null }
+        foreach ($proc in (Get-Backend)) { [Fd.Nt]::NtSuspendProcess((Get-Process -Id $proc.ProcessId).Handle) | Out-Null }
         Wait-Until { $b = Get-BootId; $b -and $b -ne $before } 150 | Should -BeTrue
         Get-Content (Join-Path $P.Logs 'watchdog.log') -Raw | Should -Match 'hang'
     }
