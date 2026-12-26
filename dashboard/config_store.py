@@ -240,6 +240,14 @@ def _keep_original(version):
 # layout; a position the user chose is kept.
 _V2_DEFAULT_POSITIONS = {("weather", "position"): "bl", ("notes", "overlayPosition"): "cr"}
 
+# These WSJ endpoints still return HTTP 200, but stopped publishing in January
+# 2025. Replace only the exact shipped pair so a feed list the family edited is
+# never overwritten during migration.
+_V3_OBSOLETE_NEWS_FEEDS = [
+    "https://feeds.a.dj.com/rss/WSJcomUSBusiness.xml",
+    "https://feeds.a.dj.com/rss/RSSWorldNews.xml",
+]
+
 
 def _v2_to_v3(raw):
     """Themes, density, widget visibility and the combined layout."""
@@ -263,10 +271,20 @@ def _v2_to_v3(raw):
     log.info(f"CONFIG v3: theme={display['theme']}, moved to the combined layout: {moved or 'nothing'}")
 
 
+def _v3_to_v4(raw):
+    """Replace the retired shipped news feeds without touching custom lists."""
+    news = raw.get("news")
+    replaced = isinstance(news, dict) and news.get("feeds") == _V3_OBSOLETE_NEWS_FEEDS
+    if replaced:
+        news["feeds"] = copy.deepcopy(_defaults()["news"]["feeds"])
+    log.info(f"CONFIG v4: retired default news feeds replaced={replaced}")
+
+
 def _migrate(raw):
     """Bring an older file up to CONFIG_SCHEMA_VERSION. Returns True when raw changed.
-    v1 -> v2 moves credentials to the store; v2 -> v3 adds themes and the combined layout.
-    The file as it was before each step is kept in config-backups/config.pre-v<N>.json."""
+    v1 -> v2 moves credentials to the store; v2 -> v3 adds themes and the combined
+    layout; v3 -> v4 replaces only the retired shipped news-feed pair. The file as
+    it was before each step is kept in config-backups/config.pre-v<N>.json."""
     version = raw.get("schemaVersion", 1)
     if not isinstance(version, int) or version >= CONFIG_SCHEMA_VERSION:
         return False
@@ -283,7 +301,13 @@ def _migrate(raw):
         if not changed:
             _keep_original(2)
         _v2_to_v3(raw)
-        raw["schemaVersion"] = 3
+        raw["schemaVersion"] = version = 3
+        changed = True
+    if version < 4:
+        if not changed:
+            _keep_original(3)
+        _v3_to_v4(raw)
+        raw["schemaVersion"] = 4
         changed = True
     return changed
 

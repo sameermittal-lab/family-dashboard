@@ -205,12 +205,20 @@ def fetch_news(feeds):
     else:
         news_cache["error"] = "no articles" if not failures else "feeds unavailable"
         log.warning("NEWS empty result; keeping previous articles")
-    log.info(f"NEWS {len(final)} articles from {len(feeds)} feeds ({failures} failed)")
+    log.info(f"NEWS {len(final)} articles from {len(feeds)} feeds ({failures} failed); sources={_source_counts(final)}")
     return final
 
 
 def _public_articles(items):
     return [{k: v for k, v in a.items() if not k.startswith("_")} for a in items]
+
+
+def _source_counts(items):
+    counts = {}
+    for article in items:
+        source = article.get("source") or "News"
+        counts[source] = counts.get(source, 0) + 1
+    return counts
 
 
 def _refresh_async(name, fn):
@@ -233,7 +241,10 @@ def news(force=False):
     feeds, interval = cfg["news"]["feeds"], cfg["news"]["refreshInterval"] * 60
     if force or time.time() - news_cache["lastFetch"] > interval:
         _refresh_async("news", lambda: fetch_news(feeds))
-    return {"articles": _public_articles(news_cache["articles"]), **_with_age(news_cache, "articles"),
+    articles = _public_articles(news_cache["articles"])
+    return {"articles": articles, "articleCount": len(articles),
+            "sourceCounts": _source_counts(articles), "feedCount": len(feeds),
+            **_with_age(news_cache, "articles"),
             "loading": not news_cache["lastFetch"] and bool(feeds), "refreshing": _locks["news"].locked()}
 
 

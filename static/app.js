@@ -552,7 +552,11 @@ async function loadNews(force) {
         data.articles.forEach(a => {
             tickerHTML += `<span class="ticker-item"><span class="ticker-source">${escapeHTML(a.source)}</span> ${escapeHTML(a.title)}</span><span class="ticker-sep">•</span>`;
         });
-        tickerEl.innerHTML = tickerHTML + tickerHTML; // second copy makes the loop seamless
+        // Keep the duplicate in its own equal-width group. When only a few
+        // stories are available, each group still spans the track, which adds
+        // breathing room instead of showing the same headline twice at once.
+        tickerEl.innerHTML = `<span class="ticker-copy">${tickerHTML}</span>`
+            + `<span class="ticker-copy" aria-hidden="true">${tickerHTML}</span>`;
 
         const cardsEl = document.getElementById("news-cards");
         let cardsHTML = "";
@@ -589,9 +593,13 @@ function applyNewsTickerStyle() {
     const pxPerSec = parseInt(config.news.speed) || 150;
     const content = ticker.querySelector(".ticker-content");
     if (content) {
-        // Content is duplicated, so half the scrollWidth is one full set
+        // Content is duplicated, so half the scrollWidth is one full set.
+        // translateX percentages use the visible element width, not scrollWidth;
+        // pass the real pixel distance to CSS or the animation would rewind
+        // after only half a screen and repeat the first few headlines.
         const halfWidth = content.scrollWidth / 2;
         const duration = Math.max(halfWidth / pxPerSec, 1);
+        content.style.setProperty("--ticker-distance", `${-halfWidth}px`);
         content.style.animationDuration = `${duration}s`;
     }
     layoutTickers();
@@ -635,6 +643,7 @@ function applyStockTickerStyle() {
     if (content) {
         const halfWidth = content.scrollWidth / 2;
         const duration = Math.max(halfWidth / 150, 10);
+        content.style.setProperty("--ticker-distance", `${-halfWidth}px`);
         content.style.animationDuration = `${duration}s`;
     }
     layoutTickers();

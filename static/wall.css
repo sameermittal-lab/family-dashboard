@@ -229,10 +229,11 @@ html[data-density="photos"] #news-cards, html[data-density="photos"] #photo-info
 }
 .ticker-track { flex: 1; overflow: hidden; }
 .ticker-content { display: flex; white-space: nowrap; animation: ticker-scroll 40s linear infinite; }
+.ticker-copy { display: flex; flex: none; min-width: 100%; }
 .ticker-item { font-size: 20px; padding: 0 14px; }
 .ticker-source { font-weight: 700; color: var(--fd-muted); margin-right: 10px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; }
 .ticker-sep { color: var(--fd-muted); padding: 0 4px; }
-@keyframes ticker-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes ticker-scroll { from { transform: translateX(0); } to { transform: translateX(var(--ticker-distance, -50%)); } }
 #news-cards { display: flex; flex-direction: column; gap: 8px; width: 440px; }
 .news-card { background: var(--fd-surface); border: 1px solid var(--fd-border); border-radius: 14px; padding: 12px 16px; backdrop-filter: blur(20px); }
 .news-card-source { display: block; font-size: 14px; font-weight: 700; color: var(--fd-muted); text-transform: uppercase; letter-spacing: 0.08em; }

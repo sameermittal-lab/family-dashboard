@@ -204,11 +204,11 @@ def _v2_config():
     return cfg
 
 
-def test_v2_to_v3_maps_theme_and_moves_only_default_positions(home):
+def test_v2_migration_maps_theme_and_moves_only_default_positions(home):
     write_config(_v2_config())
     config_store.load()
     disk = _read(home)
-    assert disk["schemaVersion"] == 3
+    assert disk["schemaVersion"] == CONFIG_SCHEMA_VERSION
     assert disk["display"]["theme"] == "ink-paper" and disk["display"]["density"] == "all"
     assert disk["display"]["overlayTheme"] == "light", "kept so older code can still read it"
     assert disk["weather"]["position"] == "tr" and disk["notes"]["overlayPosition"] == "br"
@@ -219,6 +219,29 @@ def test_v2_to_v3_maps_theme_and_moves_only_default_positions(home):
     assert pre["schemaVersion"] == 2 and pre["weather"]["position"] == "bl"
 
 
+def test_v3_to_v4_replaces_only_retired_default_news_feeds(home):
+    cfg = example_config()
+    cfg["schemaVersion"] = 3
+    cfg["news"]["feeds"] = list(config_store._V3_OBSOLETE_NEWS_FEEDS)
+    write_config(cfg)
+
+    loaded = config_store.load()
+
+    assert loaded["schemaVersion"] == 4
+    assert loaded["news"]["feeds"] == example_config()["news"]["feeds"]
+    pre = json.loads((home / "config-backups" / "config.pre-v4.json").read_text())
+    assert pre["news"]["feeds"] == list(config_store._V3_OBSOLETE_NEWS_FEEDS)
+
+
+def test_v3_to_v4_keeps_custom_news_feeds(home):
+    cfg = example_config()
+    cfg["schemaVersion"] = 3
+    cfg["news"]["feeds"] = ["https://family.example/news.xml"]
+    write_config(cfg)
+
+    assert config_store.load()["news"]["feeds"] == ["https://family.example/news.xml"]
+
+
 @pytest.mark.parametrize("legacy,theme", [("auto", "auto"), ("dark", "museum-black"), ("light", "ink-paper"), ("bogus", "auto")])
 def test_v2_to_v3_legacy_theme_mapping(home, legacy, theme):
     cfg = _v2_config()
@@ -227,12 +250,13 @@ def test_v2_to_v3_legacy_theme_mapping(home, legacy, theme):
     assert config_store.load()["display"]["theme"] == theme
 
 
-def test_v1_goes_straight_to_v3(home):
+def test_v1_goes_through_all_migrations(home):
     write_config(_v1_config())
     cfg = config_store.load()
-    assert cfg["schemaVersion"] == 3 and cfg["display"]["theme"] in ("auto", "museum-black", "ink-paper")
+    assert cfg["schemaVersion"] == CONFIG_SCHEMA_VERSION and cfg["display"]["theme"] in ("auto", "museum-black", "ink-paper")
     assert (home / "config-backups" / "config.pre-v2.json").exists()
     assert not (home / "config-backups" / "config.pre-v3.json").exists(), "the v1 original is the only backup needed"
+    assert not (home / "config-backups" / "config.pre-v4.json").exists()
 
 
 def test_theme_and_density_validation(client, unsafe_headers):

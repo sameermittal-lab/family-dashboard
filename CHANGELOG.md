@@ -30,9 +30,17 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   the wall changes locally or from another phone.
 - News refresh and ticker movement are independent: RSS checks happen in the
   background, unchanged articles no longer restart the animation, and cross-feed
-  duplicate headlines collapse to one. The wall adopts changed cached news
-  within a minute. A selected ticker speed overrides the OS reduced-motion
-  fallback instead of being silently forced to 120 seconds per loop.
+  duplicate headlines collapse to one. The retired WSJ defaults are replaced by
+  live BBC World, NPR News, The Seattle Times and TechCrunch feeds unless the
+  family customised the feed list. `/api/news` and the logs report article and
+  per-source counts. Each loop now moves the complete article-set width before
+  rewinding; the previous percentage transform measured the visible track and
+  could repeat the first headlines without ever reaching later ones. A short
+  article set also occupies one full ticker width before repeating, so a
+  headline does not appear twice on screen at once. The wall adopts changed
+  cached news within a minute. A selected ticker speed overrides the OS
+  reduced-motion fallback instead of being silently forced to 120 seconds per
+  loop.
 - Scheduled-off hours can show a dim analog clock, the next on-time and a
   one-hour wake button. A setting retains the option to turn the monitor fully
   off; the phone can wake either mode for one hour.
@@ -64,6 +72,9 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   `commute.show`, `music.volume`. Migration keeps
   `config-backups/config.pre-v3.json`, maps the old overlay theme and moves only
   positions still at the old defaults.
+- Schema v4 replaces only the exact retired shipped WSJ feed pair and keeps a
+  direct v3 upgrade in `config-backups/config.pre-v4.json`. Custom feeds stay
+  unchanged.
 
 ### Existing-PC setup
 - `setup.bat` now checks Python, Git, Chrome/Edge and Tailscale, skips usable

@@ -160,8 +160,12 @@ changed).
   `display.overlayTheme` (`auto` → Automatic, `dark` → Museum Black, `light` →
   Ink & Paper; the old field stays in the file), and moves weather (`bl`) and
   pinned notes (`cr`) to the combined layout only while they are still at those
-  old default positions. A v1 file goes straight to v3 and keeps only
-  `config.pre-v2.json`, which already has the original.
+  old default positions. A v1 file goes through the later migrations in the
+  same start and keeps only `config.pre-v2.json`, which already has the original.
+- Schema v4 replaces the two retired WSJ feed URLs only when the configured
+  list still exactly matches the old shipped default. BBC World, NPR News,
+  The Seattle Times and TechCrunch become the defaults. A custom feed list is
+  never changed. A direct v3 upgrade keeps `config-backups\config.pre-v4.json`.
 - Rolling back to v1 code: stop the dashboard, copy
   `config-backups\config.pre-v2.json` over `config.json` (it has your keys), then
   start the old version. Rolling back to 2.0 needs no file change: 2.0 reads a

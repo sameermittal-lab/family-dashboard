@@ -71,6 +71,21 @@ def test_news_deduplicates_cross_feed_titles_and_keeps_stable_order(home, monkey
     assert [a["title"] for a in second] == ["Markets rally", "Unique A", "Unique B"]
 
 
+def test_news_route_reports_article_and_source_counts(home, monkeypatch, client):
+    now = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
+    feed_a = rss([("One", "https://n.test/1", now), ("Two", "https://n.test/2", now)])
+    feed_b = rss([("Three", "https://n.test/3", now)])
+    _route(monkeypatch, {
+        "https://feed-a.test": lambda: FakeResponse(body=feed_a),
+        "https://feed-b.test": lambda: FakeResponse(body=feed_b),
+    })
+    articles = feeds.fetch_news(["https://feed-a.test/rss", "https://feed-b.test/rss"])
+    body = client.get("/api/news").get_json()
+    assert body["articleCount"] == len(body["articles"]) == len(articles) == 3
+    assert body["sourceCounts"] == {"Test Feed": 3}
+    assert body["feedCount"] == 4
+
+
 def test_news_feed_failure_keeps_previous_articles(home, monkeypatch):
     now = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime())
     _route(monkeypatch, {"https://feed.test": FakeResponse(body=rss([("One", "https://n.test/1", now)]))})

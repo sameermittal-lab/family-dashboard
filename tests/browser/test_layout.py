@@ -164,8 +164,22 @@ def test_all_news_visual_settings_apply_live(open_page, full_server):
         assert wall.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--fd-top-bar').trim()") == "80px"
         assert wall.evaluate("() => getComputedStyle(document.querySelector('#news-ticker .ticker-item')).fontSize") == "30px"
         assert "Lora" in wall.evaluate("() => getComputedStyle(document.getElementById('news-ticker')).fontFamily")
+        copy_count, copy_width, track_width = wall.evaluate("() => { const track=document.querySelector('#news-ticker .ticker-track'); const copies=[...document.querySelectorAll('#ticker-content .ticker-copy')]; return [copies.length, copies[0].getBoundingClientRect().width, track.clientWidth]; }")
+        assert copy_count == 2 and copy_width >= track_width, "a short article set must not duplicate within one visible track"
+        assert wall.locator("#ticker-content .ticker-copy").nth(1).get_attribute("aria-hidden") == "true"
         half_width, duration = wall.evaluate("() => { const e=document.getElementById('ticker-content'); return [e.scrollWidth/2, parseFloat(getComputedStyle(e).animationDuration)]; }")
         assert abs(half_width / duration - 75) < 2, "scroll-speed setting must map to pixels per second"
+        midpoint = wall.evaluate("""() => {
+            const e = document.getElementById('ticker-content');
+            const animation = e.getAnimations()[0];
+            const durationMs = parseFloat(getComputedStyle(e).animationDuration) * 1000;
+            animation.pause();
+            animation.currentTime = durationMs / 2;
+            const x = new DOMMatrixReadOnly(getComputedStyle(e).transform).m41;
+            animation.play();
+            return x;
+        }""")
+        assert abs(midpoint + half_width / 2) < 3, "one loop must traverse every headline before rewinding"
         x1 = content.bounding_box()["x"]
         wall.wait_for_timeout(400)
         assert content.bounding_box()["x"] < x1 - 10, "ticker must visibly move"

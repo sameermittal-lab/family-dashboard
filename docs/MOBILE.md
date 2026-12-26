@@ -110,9 +110,16 @@ RSS updates. *Scroll speed* controls only movement in pixels per second. Checkin
 feeds no longer resets an unchanged ticker, so headlines already in motion keep
 their position. Duplicate stories from multiple feeds are collapsed to one.
 The wall checks its local cache every minute and adopts a changed article list
-when a background refresh finishes. An explicit dashboard scroll-speed choice
-also overrides Windows' reduced-motion fallback; the fallback applies only
-before settings load.
+when a background refresh finishes. The default sources are BBC World, NPR News,
+The Seattle Times and TechCrunch; an upgrade replaces the retired shipped WSJ
+pair only when it was never customised. `/api/news` reports `articleCount`,
+`sourceCounts` and `feedCount`, and the same count appears in the `NEWS` log line.
+Each loop now travels the full article-set width before rewinding; the old CSS
+percentage measured the visible track instead, which could replay the first few
+headlines without reaching the rest. A short article set also gets one full
+ticker-width before its duplicate begins, so one headline is not visible twice
+at once. An explicit dashboard scroll-speed choice also overrides Windows'
+reduced-motion fallback; the fallback applies only before settings load.
 
 **System**: health, wall display status, service status with latency and error
 type, restart browser, restart dashboard, check for update, update now, roll
