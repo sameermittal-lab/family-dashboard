@@ -16,7 +16,7 @@ function showTab(name) {
   currentTab = name;
   for (const sec of document.querySelectorAll(".tab")) sec.hidden = sec.id !== `tab-${name}`;
   for (const b of document.querySelectorAll(".tabbar button")) b.toggleAttribute("aria-current", b.dataset.tab === name);
-  if (name === "home") document.dispatchEvent(new Event("fd-home"));
+  if (name === "home") { document.dispatchEvent(new Event("fd-home")); wallStatus(); }
   if (name === "notes") loadNotes();
   if (name === "settings") renderSettings(document.getElementById("settings-root"));
   if (name === "system") renderSystem();
@@ -46,17 +46,37 @@ async function heartbeat() {
 async function wallStatus() {
   const box = document.getElementById("wall-status");
   try {
-    const [ready, photos] = await Promise.all([
+    const [ready, display] = await Promise.all([
       fetch("/health/ready", { cache: "no-store" }).then((r) => r.json()),
-      api("/api/photos"),
+      api("/api/display/state"),
     ]);
     const age = ready.display_heartbeat_age_s;
-    const online = age !== null && age < 120;
+    const heartbeatOnline = age !== null && age < 120;
+    const stateFresh = display.state && display.age_s !== null && display.age_s < 10;
+    const state = stateFresh ? display.state : null;
+    const online = heartbeatOnline && !!state;
+    const details = [];
+    if (state) {
+      details.push(state.photo_count ? `Photo ${state.photo_index + 1} of ${state.photo_count}` : "No photos loaded");
+      details.push(state.slideshow_paused ? "Slideshow paused" : "Slideshow running");
+      if (!state.screen_on) details.push("Screen scheduled off");
+      if (state.panel !== "none") details.push(`${state.panel[0].toUpperCase()}${state.panel.slice(1)} open`);
+    } else if (heartbeatOnline) details.push("Waiting for the wall's current state…");
+    else details.push(age === null ? "The wall has not checked in yet" : `Last seen ${ago(age)}`);
+
+    const pause = document.querySelector("[data-action='pause_slideshow']");
+    const resume = document.querySelector("[data-action='resume_slideshow']");
+    for (const [button, active] of [[pause, state && state.slideshow_paused], [resume, state && !state.slideshow_paused]]) {
+      if (!button) continue;
+      button.classList.toggle("active", !!active);
+      button.setAttribute("aria-pressed", String(!!active));
+    }
+
     box.replaceChildren(
       el("div", { class: "field-head" },
-        el("span", { class: "label", text: online ? "Wall display is on" : "Wall display is not responding" }),
-        el("span", { class: `pill ${online ? "ok" : "warn"}`, text: online ? `seen ${ago(age)}` : age === null ? "not seen yet" : `last seen ${ago(age)}` })),
-      el("p", { class: "muted small", text: `${photos.photos.length} photos${photos.scanning ? " · scanning…" : ""}${photos.error ? ` · ${photos.error}` : ""}` }));
+        el("span", { class: "label", text: online ? "Wall display is in sync" : heartbeatOnline ? "Wall display is connecting" : "Wall display is not responding" }),
+        el("span", { class: `pill ${online ? "ok" : "warn"}`, text: state ? `synced ${ago(display.age_s)}` : heartbeatOnline ? `seen ${ago(age)}` : "offline" })),
+      el("p", { class: "muted small", id: "wall-live-state", text: details.join(" · ") }));
   } catch {
     box.replaceChildren(el("span", { class: "muted", text: "Status unavailable" }));
   }
@@ -222,7 +242,7 @@ function start() {
   heartbeat();
   wallStatus();
   setInterval(heartbeat, 10000);
-  setInterval(() => { if (currentTab === "home") wallStatus(); }, 20000);
+  setInterval(() => { if (currentTab === "home") wallStatus(); }, 2000);
   const hash = location.hash.slice(1);
   const sectionTabs = { calendar: "settings", photos: "settings", settings: "settings", notes: "notes", system: "system" };
   if (params.get("oauth") || sectionTabs[hash]) showTab(sectionTabs[hash] || "settings");

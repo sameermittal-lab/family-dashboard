@@ -301,6 +301,57 @@ def ack():
     return jsonify({"ok": True})
 
 
+# ---------------------------------------------------------------- wall state
+# The wall reports only non-sensitive UI state so the phone can mirror it on
+# opening and after controls are used. Photo names and paths are never included.
+_display_lock = threading.Lock()
+_display = {"state": None, "at": None}
+_DISPLAY_PANELS = {"none", "calendar", "notes", "music"}
+
+
+def _clean_display_state(data):
+    if not isinstance(data, dict):
+        raise InvalidArgs("body must be an object")
+    out = {}
+    for key in ("slideshow_paused", "overlays_visible", "screen_on"):
+        value = data.get(key)
+        if not isinstance(value, bool):
+            raise InvalidArgs(f"{key} must be true or false")
+        out[key] = value
+    for key in ("photo_index", "photo_count"):
+        value = data.get(key)
+        if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 1_000_000:
+            raise InvalidArgs(f"{key} must be 0-1000000")
+        out[key] = value
+    if out["photo_count"] == 0 and out["photo_index"] != 0:
+        raise InvalidArgs("photo_index must be 0 when there are no photos")
+    if out["photo_count"] and out["photo_index"] >= out["photo_count"]:
+        raise InvalidArgs("photo_index must be smaller than photo_count")
+    panel = data.get("panel", "none")
+    if panel not in _DISPLAY_PANELS:
+        raise InvalidArgs("panel is invalid")
+    out["panel"] = panel
+    return out
+
+
+@bp.post("/api/display/state")
+def post_display_state():
+    try:
+        state = _clean_display_state(request.get_json(silent=True))
+    except InvalidArgs as e:
+        return jsonify({"ok": False, "error": "invalid_args", "detail": str(e)}), 400
+    with _display_lock:
+        _display.update(state=state, at=time.time())
+    return jsonify({"ok": True})
+
+
+@bp.get("/api/display/state")
+def get_display_state():
+    with _display_lock:
+        state, at = _display["state"], _display["at"]
+    return jsonify({"ok": True, "state": state, "age_s": None if at is None else round(time.time() - at, 1)})
+
+
 # ---------------------------------------------------------------- music state
 # The wall reports what its YouTube player is doing; the phone polls it to show the
 # same now-playing card. Kept in memory only: track titles are never logged or stored.
@@ -361,6 +412,8 @@ def get_music_state():
 def reset_for_tests():
     with _music_lock:
         _music.update(state=None, at=None)
+    with _display_lock:
+        _display.update(state=None, at=None)
     with _cond:
         _queue.clear()
         _status.clear()

@@ -161,6 +161,19 @@ def test_music_state_roundtrip_and_validation(client, unsafe_headers):
     assert client.post("/api/display/music", data=json.dumps(state), headers={"Content-Type": "application/json"}).status_code == 403
 
 
+def test_display_state_roundtrip_and_validation(client, unsafe_headers):
+    assert client.get("/api/display/state").get_json()["state"] is None
+    state = {"slideshow_paused": True, "overlays_visible": True, "screen_on": True,
+             "photo_index": 2, "photo_count": 8, "panel": "calendar"}
+    assert client.post("/api/display/state", data=json.dumps(state), headers=unsafe_headers).status_code == 200
+    got = client.get("/api/display/state").get_json()
+    assert got["state"] == state and got["age_s"] < 5
+    for bad in ({**state, "slideshow_paused": "yes"}, {**state, "photo_index": 8},
+                {**state, "photo_count": 0}, {**state, "panel": "settings"}):
+        assert client.post("/api/display/state", data=json.dumps(bad), headers=unsafe_headers).status_code == 400
+    assert client.post("/api/display/state", data=json.dumps(state), headers={"Content-Type": "application/json"}).status_code == 403
+
+
 def test_music_titles_are_not_logged(client, unsafe_headers, caplog):
     import logging
     with caplog.at_level(logging.DEBUG, logger="dashboard"):

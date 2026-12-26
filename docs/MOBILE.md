@@ -42,8 +42,9 @@ some of them, use Tailscale's access controls (ACLs).
 
 **Control**: previous / pause / play / next photo; show weather, calendar or
 notes on the wall; close panels; screen on / off; system volume and mute. Every
-button reports whether the wall confirmed it ("Done on the wall", "The wall
-could not do that", or "The wall did not confirm").
+button reports whether the wall confirmed it. The status card stays synchronized
+with the wall every two seconds: current photo position, slideshow running or
+paused, screen state and the panel currently open.
 
 **Wall display** (on the Control tab):
 

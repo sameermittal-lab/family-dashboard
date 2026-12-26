@@ -84,6 +84,7 @@
                 try {
                     if (!fn) throw new Error("unknown command");
                     await fn(cmd.args || {});
+                    await publishState();
                     await ack(cmd.seq, true);
                 } catch (e) {
                     await ack(cmd.seq, false, e.message);
@@ -100,6 +101,30 @@
         }
     }
 
+    function openPanel() {
+        if (document.getElementById("calendar-panel")?.classList.contains("panel-visible")) return "calendar";
+        if (document.getElementById("notes-panel")?.classList.contains("panel-visible")) return "notes";
+        if (document.getElementById("music-panel")?.classList.contains("panel-visible")) return "music";
+        return "none";
+    }
+
+    async function publishState() {
+        const count = Array.isArray(photos) ? photos.length : 0;
+        const index = count ? ((currentIndex % count) + count) % count : 0;
+        const state = {
+            slideshow_paused: !!slideshowPaused,
+            overlays_visible: typeof overlaysVisible === "undefined" ? true : !!overlaysVisible,
+            screen_on: !window.FD || FD.screenOn !== false,
+            photo_index: index,
+            photo_count: count,
+            panel: openPanel(),
+        };
+        try {
+            await fetch("/api/display/state", { method: "POST", headers: { "Content-Type": "application/json", "X-FD-Request": "1" },
+                body: JSON.stringify(state) });
+        } catch (e) { /* phone shows the state as stale until the backend returns */ }
+    }
+
     async function heartbeat() {
         try {
             await fetch("/api/display/heartbeat", { method: "POST", headers: { "Content-Type": "application/json", "X-FD-Request": "1" },
@@ -107,7 +132,7 @@
         } catch (e) { /* the supervisor notices missing heartbeats */ }
     }
 
-    window.FDChannel = { handlers };
-    function start() { poll(); heartbeat(); setInterval(heartbeat, 30000); }
+    window.FDChannel = { handlers, publishState };
+    function start() { poll(); heartbeat(); publishState(); setInterval(heartbeat, 30000); setInterval(publishState, 2000); }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

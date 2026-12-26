@@ -42,6 +42,30 @@ def test_phone_controls_reach_the_wall_and_are_confirmed(open_page, server):
     assert wall_probe.unexpected_errors() == []
 
 
+def test_phone_mirrors_live_wall_state(open_page, server):
+    wall, wall_probe = open_page("/", WALL_VIEWPORTS["1920x1080"])
+    wall.wait_for_selector("#clock-time:not(:empty)", timeout=15000)
+    page, probe = _phone(open_page)
+    page.wait_for_selector("#wall-status:has-text('Wall display is in sync')", timeout=10000)
+    page.wait_for_selector("#wall-live-state:has-text('Slideshow running')")
+
+    page.click("button[data-action='pause_slideshow']")
+    page.wait_for_selector("#toast:has-text('Done on the wall')", timeout=15000)
+    page.wait_for_selector("#wall-live-state:has-text('Slideshow paused')", timeout=10000)
+    assert page.locator("button[data-action='pause_slideshow']").get_attribute("aria-pressed") == "true"
+
+    page.click("button[data-action='resume_slideshow']")
+    page.wait_for_selector("#toast:has-text('Done on the wall')", timeout=15000)
+    page.wait_for_selector("#wall-live-state:has-text('Slideshow running')", timeout=10000)
+    assert page.locator("button[data-action='resume_slideshow']").get_attribute("aria-pressed") == "true"
+
+    page.click("button[data-action='show_panel'][data-panel='calendar']")
+    page.wait_for_selector("#toast:has-text('Done on the wall')", timeout=15000)
+    page.wait_for_selector("#wall-live-state:has-text('Calendar open')", timeout=10000)
+    assert wall.locator("#calendar-panel").get_attribute("class").find("panel-visible") >= 0
+    assert probe.unexpected_errors() == [] and wall_probe.unexpected_errors() == []
+
+
 def test_every_setting_is_editable_from_the_phone(open_page, server):
     schema = _api(server, "/api/config/schema")
     page, probe = _phone(open_page)

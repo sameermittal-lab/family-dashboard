@@ -25,6 +25,9 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   per widget and *Use the recommended layout*. Positions stay configurable.
 - Photo shade strength is adjustable from the phone from 0–100. It affects only
   the edge gradients behind text; the brighter default is 45.
+- The phone mirrors wall state every two seconds: photo position, slideshow
+  running/paused, screen state and the open panel. Active controls update when
+  the wall changes locally or from another phone.
 - New calendar card on the wall (up to 6 events). Clock and note colours left
   at the default white now follow the theme.
 - The on-screen keyboard shows its emoji row only for notes.
