@@ -67,6 +67,6 @@ Describe 'supervisor.ps1' -Tag Integration -Skip:(-not $OnWindows) {
     It 'stops cleanly on request' {
         & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'windows\supervisor.ps1') -Stop | Out-Null
         Wait-Until { $Sup.HasExited } 60 | Should -BeTrue
-        Wait-Until { (Get-Backend).Count -eq 0 } 30 | Should -BeTrue
+        Wait-Until { @(Get-Backend).Count -eq 0 } 30 | Should -BeTrue
     }
 }

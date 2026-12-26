@@ -121,7 +121,7 @@ function Stop-ExistingDashboard {
         Stop-FdProcessTree -ProcessId $proc.ProcessId
     }
 
-    Wait-Until { (Get-FdProcessesByCommandLine -Names @('python.exe', 'pythonw.exe') -Contains $P.AppPy).Count -eq 0 } 20 | Out-Null
+    Wait-Until { @(Get-FdProcessesByCommandLine -Names @('python.exe', 'pythonw.exe') -Contains $P.AppPy).Count -eq 0 } 20 | Out-Null
     return [bool]$task
 }
 
