@@ -230,52 +230,35 @@ def network_status():
 
 
 # ==================== SYSTEM VOLUME (WINDOWS) ====================
-def _get_volume_interface():
-    """pycaw versions differ: older returns the raw IMMDevice (with .Activate),
-    newer returns an AudioDevice wrapper exposing the IMMDevice on ._dev."""
-    from ctypes import POINTER, cast
-
-    from comtypes import CLSCTX_ALL
-    from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
-    target = AudioUtilities.GetSpeakers()
-    if not hasattr(target, "Activate"):
-        for attr in ("_dev", "iunknown"):
-            inner = getattr(target, attr, None)
-            if inner is not None and hasattr(inner, "Activate"):
-                target = inner
-                break
-    interface = target.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
-    return cast(interface, POINTER(IAudioEndpointVolume))
-
-
-def with_volume(fn):
-    """Run fn(volume_interface) with COM init/cleanup. Raises RuntimeError off Windows."""
+def _run_audio_helper(action, value=None):
+    """Run pycaw in a child process so a COM/driver failure cannot kill the server."""
     if sys.platform != "win32":
         raise RuntimeError("unsupported_platform")
-    import comtypes
-    comtypes.CoInitialize()
+    import subprocess  # nosec B404
+
+    helper = paths.APP_DIR / "dashboard" / "audio_helper.py"
+    args = [sys.executable, str(helper), action]
+    if value is not None:
+        args.append(str(value))
+    result = subprocess.run(args, capture_output=True, timeout=8, check=False, text=True)  # noqa: S603  # nosec B603
+    if result.returncode != 0:
+        raise OSError("audio_helper_failed")
     try:
-        return fn(_get_volume_interface())
-    finally:
-        comtypes.CoUninitialize()
+        return json.loads(result.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError) as e:
+        raise OSError("audio_helper_invalid_response") from e
 
 
 def volume_state():
-    return with_volume(lambda v: {"volume": int(round(v.GetMasterVolumeLevelScalar() * 100)), "muted": bool(v.GetMute())})
+    return _run_audio_helper("get")
 
 
 def set_volume_level(level):
-    level = max(0, min(100, int(level)))
-    with_volume(lambda v: v.SetMasterVolumeLevelScalar(level / 100, None))
-    return {"volume": level}
+    return _run_audio_helper("set", max(0, min(100, int(level))))
 
 
 def set_mute(muted=None):
-    def _m(v):
-        target = (not v.GetMute()) if muted is None else bool(muted)
-        v.SetMute(target, None)
-        return {"muted": target}
-    return with_volume(_m)
+    return _run_audio_helper("mute", "toggle" if muted is None else int(bool(muted)))
 
 
 _SCREEN_PS = "(Add-Type '[DllImport(\"user32.dll\")]public static extern int SendMessage(int hWnd,int hMsg,int wParam,int lParam);' -Name a -Pas)::SendMessage(-1,0x0112,0xF170,{arg})"

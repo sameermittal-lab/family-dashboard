@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -32,6 +34,24 @@ def test_bind_is_loopback_only(app_module):
     assert app_module.resolve_bind({"DASHBOARD_HOST": "192.168.1.20"})[0] == "127.0.0.1"
     assert app_module.resolve_bind({"DASHBOARD_HOST": "::1", "DASHBOARD_PORT": "5050"}) == ("::1", 5050)
     assert app_module.resolve_bind({"DASHBOARD_PORT": "nope"}) == ("127.0.0.1", 5000)
+
+
+def test_audio_helper_isolated_from_server_process(app_module, monkeypatch):
+    monkeypatch.setattr(app_module.sys, "platform", "win32")
+    calls = []
+
+    def ok(args, **kwargs):
+        calls.append((args, kwargs))
+        return subprocess.CompletedProcess(args, 0, '{"volume":37,"muted":false}\n', "native warning")
+
+    monkeypatch.setattr(subprocess, "run", ok)
+    assert app_module.volume_state() == {"volume": 37, "muted": False}
+    assert calls[0][0][0] == sys.executable and calls[0][0][1].endswith("dashboard/audio_helper.py")
+    assert calls[0][1]["timeout"] == 8 and calls[0][1]["capture_output"] is True
+
+    monkeypatch.setattr(subprocess, "run", lambda args, **kwargs: subprocess.CompletedProcess(args, 3, "", "COMError"))
+    with pytest.raises(OSError, match="audio_helper_failed"):
+        app_module.volume_state()
 
 
 def test_pages_render_with_asset_version(client):

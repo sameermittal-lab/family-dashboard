@@ -96,7 +96,9 @@ README ("Upgrading from v1").
   (3 failed `/health/live` polls) and when not ready in 120 s, with backoff
   2-300 s; supervises the kiosk browser separately and relaunches it when killed
   or when the wall stops sending heartbeats; offline start page; Event Log
-  warning on repeated recovery; `run/supervisor.json` status.
+  warning on repeated recovery; `run/supervisor.json` status. Windows Core Audio
+  calls run in a short-lived helper, so a pycaw/COM/driver failure cannot terminate
+  the dashboard server.
 - Phone-triggered update (fast-forward only, health-gated, automatic rollback,
   bad-version guard) and one-step rollback.
 - `configure-kiosk.bat` no longer disables the lock screen or sign-in after
