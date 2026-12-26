@@ -159,7 +159,8 @@ def youtube_search():
     try:
         with telemetry.timed("youtube"):
             r = requests.get("https://www.googleapis.com/youtube/v3/search", timeout=(3.05, 10), params={
-                "part": "snippet", "q": f"{q} music", "type": "video", "videoCategoryId": "10", "maxResults": 6, "key": key})
+                "part": "snippet", "q": f"{q} music", "type": "video", "videoCategoryId": "10",
+                "videoEmbeddable": "true", "videoSyndicated": "true", "maxResults": 6, "key": key})
             r.raise_for_status()
             data = r.json()
     except (requests.RequestException, ValueError) as e:

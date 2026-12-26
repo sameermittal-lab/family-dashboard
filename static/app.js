@@ -1432,6 +1432,7 @@ let ytPending = null;
 let ytMuted = false;
 let ytVolume = 60;
 let ytError = null;
+let ytFailedIds = new Set();
 const YT_THUMB = /^https:\/\/i\.ytimg\.com\//;
 
 function isYTPlaying() {
@@ -1474,11 +1475,7 @@ function onYouTubeIframeAPIReady() {
                 Music.render();
                 Music.report();
             },
-            onError: (e) => {
-                ytError = `This song cannot be played here (YouTube error ${Number(e.data) || 0})`;
-                Music.render();
-                Music.report();
-            },
+            onError: (e) => Music.handlePlaybackError(Number(e.data) || 0),
         },
     });
 }
@@ -1579,6 +1576,32 @@ const Music = {
 
     current() { return ytQueue[ytQueueIndex] || null; },
 
+    handlePlaybackError(code) {
+        stopYTProgress();
+        const failed = Music.current();
+        if (failed) ytFailedIds.add(failed.videoId);
+        let nextIndex = -1;
+        for (let offset = 1; offset <= ytQueue.length; offset++) {
+            const candidate = (ytQueueIndex + offset) % ytQueue.length;
+            if (!ytFailedIds.has(ytQueue[candidate].videoId)) { nextIndex = candidate; break; }
+        }
+        if (nextIndex >= 0) {
+            ytQueueIndex = nextIndex;
+            const next = ytQueue[nextIndex];
+            ytError = `Skipping a video YouTube cannot play here (error ${code})…`;
+            Music.render(); Music.report();
+            setTimeout(() => {
+                if (Music.current() && Music.current().videoId === next.videoId) Music.playItem(next);
+            }, 500);
+            return;
+        }
+        ytQueue = [];
+        ytQueueIndex = -1;
+        ytPending = null;
+        ytError = `None of these results can be played here. Try another search (YouTube error ${code}).`;
+        Music.render(); Music.report();
+    },
+
     playItem(item) {
         if (!ytPlayer || !ytReady) {
             ytPending = item;
@@ -1595,6 +1618,7 @@ const Music = {
 
     play(args) {
         Music.require();
+        ytFailedIds = new Set();
         const first = cleanTrack(args);
         const queue = (Array.isArray(args.queue) && args.queue.length ? args.queue : [args]).map(cleanTrack);
         let idx = queue.findIndex((q) => q.videoId === first.videoId);

@@ -38,8 +38,13 @@ def test_youtube_results_are_sanitized(client, home, monkeypatch):
     items = [{"id": {"videoId": "dQw4w9WgXcQ"}, "snippet": {"title": "<script>x</script>Song &amp; Dance", "channelTitle": "Ch",
                                                              "thumbnails": {"default": {"url": "javascript:alert(1)"}}}},
              {"id": {"videoId": "bad id!"}, "snippet": {"title": "nope"}}]
-    monkeypatch.setattr(lookup.requests, "get", lambda *a, **k: FakeResponse(payload={"items": items}))
+    seen = {}
+    def fake_get(*args, **kwargs):
+        seen.update(kwargs.get("params") or {})
+        return FakeResponse(payload={"items": items})
+    monkeypatch.setattr(lookup.requests, "get", fake_get)
     res = client.get("/api/youtube/search?q=song").get_json()["results"]
+    assert seen["videoEmbeddable"] == "true" and seen["videoSyndicated"] == "true"
     assert res == [{"videoId": "dQw4w9WgXcQ", "title": "x Song & Dance", "channel": "Ch", "thumbnail": ""}]
 
 

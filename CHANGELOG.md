@@ -37,6 +37,9 @@ from the phone. Upgrade notes are in the README ("From 2.0 to 2.1").
   volume, search, artwork, track, artist, progress and up next (queue of at
   most 25). Wall search uses the on-screen keyboard; phone search uses the
   phone's keyboard. The compact wall card has an independent 50–150% scale.
+- Search filters for embeddable, syndicated videos. If YouTube still rejects a
+  result at playback time, the player skips it and tries the next queued result;
+  after all results fail it clears the queue and asks for another search.
 - The wall reports its player state to the phone (`/api/display/music`, in
   memory only). With music turned off nothing from YouTube loads and a play
   request fails with "Music is turned off in Settings".

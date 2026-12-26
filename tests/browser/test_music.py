@@ -74,6 +74,23 @@ def test_wall_search_with_on_screen_keyboard_and_controls(open_page, full_server
     assert probe.unexpected_errors() == []
 
 
+def test_unembeddable_results_are_skipped_instead_of_sticking(open_page, full_server):
+    page, probe = _wall(open_page, full_server)
+    page.evaluate("tracks => Music.play({...tracks[0], queue: tracks})", TRACKS[:3])
+    wait_for(lambda: _yt(page, "videoId") == TRACKS[0]["videoId"], page=page)
+
+    page.evaluate("() => window.__fakeYT.fail(150)")
+    wait_for(lambda: _yt(page, "videoId") == TRACKS[1]["videoId"], page=page)
+    page.wait_for_selector(f"#music-title-display:has-text('{TRACKS[1]['title']}')")
+
+    page.evaluate("() => window.__fakeYT.fail(101)")
+    wait_for(lambda: _yt(page, "videoId") == TRACKS[2]["videoId"], page=page)
+    page.evaluate("() => window.__fakeYT.fail(150)")
+    page.wait_for_selector("#music-title-display:has-text('Nothing playing')")
+    page.wait_for_selector("#music-artist-display:has-text('None of these results can be played here')")
+    assert probe.unexpected_errors() == []
+
+
 def test_phone_controls_the_wall_player(open_page, full_server):
     wall, _ = _wall(open_page, full_server)
     phone, probe = open_page("/remote", PHONE, base=full_server.url, setup=youtube_routes)

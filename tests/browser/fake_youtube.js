@@ -45,6 +45,11 @@
     Player.prototype.mute = function () { this.muted = true; };
     Player.prototype.unMute = function () { this.muted = false; };
     Player.prototype.isMuted = function () { return this.muted; };
+    Player.prototype.fail = function (code) {
+        this.state = PlayerState.UNSTARTED;
+        var ev = this.opts.events || {};
+        if (ev.onError) ev.onError({ data: code || 150, target: this });
+    };
     window.YT = { Player: Player, PlayerState: PlayerState };
     setTimeout(function () { if (typeof window.onYouTubeIframeAPIReady === "function") window.onYouTubeIframeAPIReady(); }, 20);
 })();
