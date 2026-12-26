@@ -16,6 +16,8 @@ your phone.
   1366x768 to 4K at any Windows display scaling without cards overlapping.
   Fonts and icons are bundled, so it works with no internet. A phone slider
   controls the edge shade behind text from 0 (none) to 100; the default is 45.
+  Outside scheduled hours it can show a dim analog clock with the next on-time
+  and a one-hour wake button, instead of leaving an unexplained black screen.
 - **21 display themes plus Automatic** (Museum Black, Warm Linen, Nordic Fog,
   Forest Glass, Midnight Blue and more), each checked for readable contrast
   over any photo. Pick one on the phone and the wall previews it at once.

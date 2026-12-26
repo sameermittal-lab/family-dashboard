@@ -27,6 +27,39 @@
 html, body { background: var(--fd-bg); color: var(--fd-text); }
 body, .fd-card, .fd-ticker, #clock-overlay { transition: color 0.6s var(--fd-ease), background-color 0.6s var(--fd-ease), border-color 0.6s var(--fd-ease); }
 
+/* ---------- scheduled rest screen ---------- */
+.sleep-screen {
+    position: fixed; inset: 0; z-index: 500; display: grid; place-items: center;
+    background: #020303; color: rgba(255, 255, 255, 0.72); cursor: default;
+}
+.sleep-screen[hidden] { display: none; }
+.sleep-content {
+    display: flex; flex-direction: column; align-items: center; gap: 18px;
+    transform: translate(var(--fd-burn-x), var(--fd-burn-y)); transition: transform 2s var(--fd-ease);
+}
+.analog-clock {
+    position: relative; width: 280px; height: 280px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.22);
+    background: repeating-conic-gradient(from -1deg, rgba(255,255,255,.34) 0 1deg, transparent 1deg 30deg);
+    box-shadow: inset 0 0 80px rgba(255,255,255,.025);
+}
+.analog-clock::after {
+    content: ""; position: absolute; inset: 14px; border-radius: 50%; background: #020303;
+}
+.clock-hand { position: absolute; z-index: 2; left: 50%; bottom: 50%; width: 3px; border-radius: 3px; background: rgba(255,255,255,.72); transform-origin: 50% 100%; }
+.clock-hour { height: 72px; width: 5px; }
+.clock-minute { height: 104px; }
+.clock-second { height: 112px; width: 1px; background: var(--fd-accent); }
+.clock-pin { position: absolute; z-index: 3; left: calc(50% - 6px); top: calc(50% - 6px); width: 12px; height: 12px; border-radius: 50%; background: var(--fd-accent); }
+.sleep-title { font-size: 24px; font-weight: 500; letter-spacing: .02em; }
+.sleep-message { font-size: 16px; color: rgba(255,255,255,.48); }
+#sleep-wake {
+    min-width: 250px; min-height: 52px; margin-top: 8px; padding: 12px 22px;
+    border: 1px solid rgba(255,255,255,.2); border-radius: 999px;
+    background: rgba(255,255,255,.08); color: rgba(255,255,255,.82); font: 600 16px inherit; cursor: pointer;
+}
+#sleep-wake:active { background: rgba(255,255,255,.16); }
+
 /* ---------- photo shade: keeps edge text readable without dimming the whole photo ---------- */
 #photo-shade {
     position: absolute; inset: 0; z-index: 2; pointer-events: none;

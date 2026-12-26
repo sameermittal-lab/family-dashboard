@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import time
 import urllib.request
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,34 @@ def test_settings_open_as_the_phone_ui_and_close(open_page):
     frame.locator("#embed-close").click()
     page.wait_for_selector("#settings-overlay", state="hidden")
     assert probe.unexpected_errors() == []
+
+
+def test_scheduled_off_shows_clock_reason_and_wake_button(open_page, server):
+    def time12(dt):
+        return dt.strftime("%I:%M %p").lstrip("0")
+
+    now = datetime.now()
+    on, off = time12(now + timedelta(hours=2)), time12(now + timedelta(hours=3))
+    _post(server, "/api/config", {"display": {"screenSchedule": "custom", "offMode": "clock",
+                                                   "weekdayOn": on, "weekdayOff": off,
+                                                   "weekendOn": on, "weekendOff": off}})
+    try:
+        def screen_actions(page):
+            page.route("**/api/actions/screen_*", lambda route: route.fulfill(status=200, content_type="application/json", body='{"ok":true}'))
+
+        page, probe = open_page("/", WALL_SIZES["1920x1080"], setup=screen_actions)
+        page.wait_for_selector("#sleep-screen:not([hidden])", timeout=15000)
+        assert "Scheduled off" in page.locator("#sleep-message").text_content()
+        assert page.locator("#slideshow-container").is_hidden()
+        assert page.locator(".analog-clock").get_attribute("aria-label")
+        screenshot(page, "wall-scheduled-clock")
+        page.click("#sleep-wake")
+        page.wait_for_selector("#sleep-screen", state="hidden")
+        page.wait_for_selector("#slideshow-container", state="visible")
+        assert page.evaluate("() => FD.screenOn") is True
+        assert probe.unexpected_errors() == []
+    finally:
+        _post(server, "/api/config", {"display": {"screenSchedule": "always", "offMode": "clock"}})
 
 
 def test_phone_access_card_on_request(open_page, server):

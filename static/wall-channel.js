@@ -30,6 +30,7 @@
         music_volume: (a) => Music.setVolume(a.level),
         music_play_index: (a) => Music.playIndex(a.index),
         show_onboarding: (a) => { if (window.FD && FD.showOnboarding) FD.showOnboarding(a.seconds || 120); else throw new Error("not supported"); },
+        wake_display: () => { if (window.FD && FD.wakeFor) FD.wakeFor(60); else throw new Error("not supported"); },
         reload_display: () => reloadWhenReady(),
         apply_config: async () => {
             const fresh = await fetch("/api/config", { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(`config ${r.status}`); return r.json(); });

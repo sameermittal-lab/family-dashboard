@@ -118,7 +118,7 @@ DISPLAY_ACTIONS = {
     "next_photo": _no_args, "prev_photo": _no_args, "pause_slideshow": _no_args, "resume_slideshow": _no_args,
     "show_panel": _panel, "close_panels": _no_args, "play_music": _play, "pause_music": _no_args,
     "resume_music": _no_args, "next_song": _no_args, "prev_song": _no_args, "show_onboarding": _onboarding,
-    "music_toggle": _no_args, "music_mute": _muted, "music_volume": _level, "music_play_index": _index,
+    "wake_display": _no_args, "music_toggle": _no_args, "music_mute": _muted, "music_volume": _level, "music_play_index": _index,
     "reload_display": _no_args,
 }
 INTERNAL_DISPLAY = {"apply_config", "notes_changed", "photos_changed"}

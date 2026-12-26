@@ -253,6 +253,19 @@
     <div id="yt-player-wrap" style="position:fixed;bottom:0;right:0;width:2px;height:2px;overflow:hidden;opacity:0.01;z-index:-1;">
         <div id="yt-player"></div>
     </div>
+    <div id="sleep-screen" class="sleep-screen" hidden>
+        <div class="sleep-content">
+            <div class="analog-clock" aria-label="Current time">
+                <span class="clock-hand clock-hour" id="sleep-hour"></span>
+                <span class="clock-hand clock-minute" id="sleep-minute"></span>
+                <span class="clock-hand clock-second" id="sleep-second"></span>
+                <span class="clock-pin"></span>
+            </div>
+            <div class="sleep-title">Dashboard is resting</div>
+            <div class="sleep-message" id="sleep-message">Scheduled display hours are over.</div>
+            <button type="button" id="sleep-wake">Wake dashboard for 1 hour</button>
+        </div>
+    </div>
     <div id="wall-status" class="wall-status" role="status" aria-live="polite" hidden><span class="ws-dot"></span><span id="wall-status-text"></span></div>
     <div id="onboarding-card" class="onboarding-card" hidden>
         <img id="onboarding-qr" alt="QR code that opens the phone remote" width="220" height="220">

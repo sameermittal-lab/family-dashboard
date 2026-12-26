@@ -11,7 +11,7 @@
     "calendar": {"connected": false, "daysToShow": 3, "showWidget": true, "widgetPosition": "bl", "widgetEvents": 3, "embedUrl": "", "zoom": 100, "agendaFontSize": 18},
     "notes": {"showOverlay": true, "overlayFont": "Segoe UI", "overlayFontSize": 22, "overlayColor": "#ffffff", "overlayWeight": "400", "overlayItalic": false, "overlayWidth": 360, "overlayOpacity": 50, "overlayPosition": "br"},
     "voice": {"enabled": false, "geminiApiKey": "", "model": "gemini-2.5-flash-lite", "warmTimeout": 15},
-    "display": {"theme": "auto", "density": "all", "photoShade": 45, "showPhotoInfo": false, "showProgressBar": false, "autoHide": false, "autoHideMin": 0, "autoHideSec": 15, "autoCycle": false, "cycleShowMin": 0, "cycleShowSec": 10, "cycleHideMin": 5, "cycleHideSec": 0, "burnInProtection": true, "screenSchedule": "always", "weekdayOn": "6:30 AM", "weekdayOff": "11:00 PM", "weekendOn": "8:00 AM", "weekendOff": "11:30 PM", "settingsFontScale": 100},
+    "display": {"theme": "auto", "density": "all", "photoShade": 45, "showPhotoInfo": false, "showProgressBar": false, "autoHide": false, "autoHideMin": 0, "autoHideSec": 15, "autoCycle": false, "cycleShowMin": 0, "cycleShowSec": 10, "cycleHideMin": 5, "cycleHideSec": 0, "burnInProtection": true, "screenSchedule": "always", "offMode": "clock", "weekdayOn": "6:30 AM", "weekdayOff": "11:00 PM", "weekendOn": "8:00 AM", "weekendOff": "11:30 PM", "settingsFontScale": 100},
     "effects": {"blur": 60, "brightness": 30, "saturation": 130, "fade": true, "fadeIntensity": 85, "seam": 60},
     "remote": {"allowedHosts": []}
 }

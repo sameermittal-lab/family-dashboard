@@ -1015,19 +1015,75 @@ function screenShouldBeOn(now) {
     return on < off ? (t >= on && t < off) : (t >= on || t < off);
 }
 
+let manualWakeUntil = Number(sessionStorage.getItem("fd:manual-wake-until") || 0);
+
+function nextScheduledOn(now) {
+    for (let days = 0; days < 8; days++) {
+        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+        const weekend = date.getDay() === 0 || date.getDay() === 6;
+        const minutes = parseTimeToMinutes(weekend ? config.display.weekendOn : config.display.weekdayOn);
+        if (minutes === null) continue;
+        date.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
+        if (date > now) return date;
+    }
+    return null;
+}
+
+function updateSleepClock() {
+    const now = new Date();
+    const hour = 30 * (now.getHours() % 12) + 0.5 * now.getMinutes();
+    const minute = 6 * now.getMinutes() + 0.1 * now.getSeconds();
+    const second = 6 * now.getSeconds();
+    document.getElementById("sleep-hour").style.transform = `rotate(${hour}deg)`;
+    document.getElementById("sleep-minute").style.transform = `rotate(${minute}deg)`;
+    document.getElementById("sleep-second").style.transform = `rotate(${second}deg)`;
+    document.querySelector(".analog-clock").setAttribute("aria-label", now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+}
+
 function setupScreenSchedule() {
-    function checkSchedule() {
-        const on = screenShouldBeOn(new Date());
-        if (on === FD.screenOn) return;
+    const sleepScreen = document.getElementById("sleep-screen");
+    const message = document.getElementById("sleep-message");
+
+    function wakeFor(minutes) {
+        manualWakeUntil = Date.now() + Math.max(1, minutes) * 60000;
+        sessionStorage.setItem("fd:manual-wake-until", String(manualWakeUntil));
+        checkSchedule(true);
+    }
+    FD.wakeFor = wakeFor;
+    document.getElementById("sleep-wake").addEventListener("click", () => wakeFor(60));
+
+    function checkSchedule(force = false) {
+        const now = new Date();
+        const scheduledOn = screenShouldBeOn(now);
+        const manuallyAwake = manualWakeUntil > Date.now();
+        const on = scheduledOn || manuallyAwake;
+        const offMode = config.display.offMode || "clock";
+        const ambientClock = !on && offMode === "clock";
+        const mode = on ? "on" : ambientClock ? "clock" : "monitor";
+        if (!force && mode === FD.screenMode) return;
+        FD.screenMode = mode;
         FD.screenOn = on;
         document.getElementById("slideshow-container").style.display = on ? "" : "none";
+        sleepScreen.hidden = !ambientClock;
         document.body.style.background = "#000";
-        FD.setScreenAwake(on);
+        FD.setScreenAwake(on || ambientClock);
+
+        if (ambientClock) {
+            const next = nextScheduledOn(now);
+            message.textContent = next
+                ? `Scheduled off · dashboard returns ${next.toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}.`
+                : "Scheduled display hours are over.";
+            updateSleepClock();
+        }
         if (config.display.screenSchedule === "custom") {
-            fetch(`/api/actions/${on ? "screen_on" : "screen_off"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
+            const action = on || ambientClock ? "screen_on" : "screen_off";
+            fetch(`/api/actions/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {});
         }
     }
-    checkSchedule();
+
+    updateSleepClock();
+    setInterval(updateSleepClock, 1000);
+    checkSchedule(true);
     scheduleInterval = setInterval(checkSchedule, 30000);
 }
 

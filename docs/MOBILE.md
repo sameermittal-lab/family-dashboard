@@ -87,6 +87,12 @@ calendar, commute, news and stocks feeds, music, pinned-note style, voice,
 display schedule, photo effects, remote-access host names. API keys are
 **write-only**: you can set or remove a key, never read it back.
 
+**Scheduled rest**: under Settings › Display and schedule, choose what happens
+outside display hours. *Show dim clock and wake button* keeps a low-light analog
+clock on screen, explains when the dashboard returns, and lets anyone wake the
+full dashboard for one hour. *Turn the monitor off* keeps the original physical
+screen-off behaviour. The phone's *Wake for 1 hour* control works in either mode.
+
 **News ticker**: *Check sources every* controls only how often the PC downloads
 RSS updates. *Scroll speed* controls only movement in pixels per second. Checking
 feeds no longer resets an unchanged ticker, so headlines already in motion keep

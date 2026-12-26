@@ -113,7 +113,8 @@ def test_supervisor_actions_need_a_running_supervisor(client, home, unsafe_heade
 
 def test_catalog_lists_actions(client):
     data = client.get("/api/actions").get_json()
-    assert "next_photo" in data["display"] and "update_apply" in data["server"] and data["supervisor"] is False
+    assert "next_photo" in data["display"] and "wake_display" in data["display"]
+    assert "update_apply" in data["server"] and data["supervisor"] is False
 
 
 def test_voice_is_optional_and_never_logs_text(client, unsafe_headers, caplog):
